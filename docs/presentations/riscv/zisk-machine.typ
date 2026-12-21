@@ -12,9 +12,9 @@
 
 #cols(columns: (1fr, 1fr), gutter: 1.4em)[
   #definition-block([ZisK's machine], [
-    ZisK's instruction set, written as a Lean function: a state, and the step that runs one instruction. It is what "the program ran" *means*.
+    ZisK's instruction set, written as a Lean function: a state, and the step that runs one instruction.
 
-    It knows nothing of AIRs, and nothing of RISC-V.
+    It is what "the program ran" *means*.
   ])
 ][
   #example-panel([Both halves of the proof meet here], [
@@ -44,12 +44,12 @@
 ]
 
 #corollary-note([Two machines, one recipe], [
-  ZisK's machine and RISC-V's (Sail's model) are both specified this way. Relating them means relating their runs, and how they end.
+  ZisK's machine and RISC-V's are both specified this way. Relating them means relating their runs, and how they end.
 ])
 
 == A State and a Step
 
-#cols(columns: (1.5fr, 1fr), gutter: 1.2em)[
+#cols(columns: (1.5fr, 1.5fr), gutter: 1.2em)[
   ```lean
   structure State where
       pc : ℤ        -- the address of the next instruction
@@ -79,40 +79,28 @@
   ])
 
   #definition-block([A run], [
-    From `BOOT_ADDR`, with $c = 0$, the registers 0, and the *input* and the program's data in memory. Loads may also see a *free value* at `FREE_INPUT_ADDR`, chosen by the prover.
-  ])
-
-  #corollary-note([No hidden state], [
-    A run is a function of the program, the input and the free values.
+    From the boot address, with $c = 0$, the registers 0, and the *input* and the program's data in memory. Loads may also see a *free value* chosen by the prover.
   ])
 ]
 
 == One Instruction
 
 #cols(columns: (1fr, 1fr), gutter: 1.4em)[
-  #definition-block([Its parts (`Instr`)], [
-    - *Operand $a$*: an immediate, a word of memory, a register, or $c$.
-    - *Operand $b$*: the same, or the 1 to 8 bytes at $a$ plus an offset.
-    - *Operation*: an op code. `FLAG` and `COPYB` the machine runs itself; the others give a result and a flag (`opResult`, `opFlag`).
-    - *Store*: the result, or the return address $p c + j_2$, to memory or a register.
-    - *Jump*: two offsets, $j_1$ and $j_2$.
+  #definition-block([An instruction says], [
+    - *What it reads*: two operands, $a$ and $b$. Each is a constant, a word of memory, a register, or the last result $c$; $b$ can also be the 1 to 8 bytes at $a$ plus an offset.
+    - *What it computes*: an operation on $a$ and $b$, which gives the new $c$ and a flag.
+    - *What it stores*: $c$, or the return address $p c + j_2$, to memory or to a register, or nothing.
+    - *Where it goes next*: by two offsets, $j_1$ and $j_2$.
   ])
 ][
-  #formula-display[
-    $
-      p c' = & s dot ((c mod 2^32) + j_1) \
-             & + (1 - s)(p c + j_2) + "flag" dot (j_1 - j_2)
-    $
-  ]
-
-  In $ZZ$, with $s = 1$ for a computed jump. Otherwise: $p c + j_1$ if the flag is set, $p c + j_2$ if not.
-
-  #example-panel([`add rd, rs1, rs2`, transpiled], [
-    `ADD`, with $a$ the register `rs1` and $b$ the register `rs2`, storing to `rd`, and jumping by $j_1 = j_2 = 4$.
+  #definition-block([Where it goes next], [
+    - Flag clear: $p c + j_2$, the next instruction.
+    - Flag set: $p c + j_1$, a branch taken.
+    - A computed jump: $(c mod 2^32) + j_1$.
   ])
 
-  #corollary-note([ZisK's own format], [
-    The instruction as ZisK's ROM holds it. A transpiled program is a list of these.
+  #example-panel([Example: `add rd, rs1, rs2`], [
+    $c := a + b$, with $a$ the register `rs1` and $b$ the register `rs2`. It stores $c$ to `rd`, and goes to $p c + 4$.
   ])
 ]
 
@@ -120,16 +108,16 @@
 
 #cols(columns: (1fr, 1fr), gutter: 1.4em)[
   #definition-block([A program], [
-    Instructions at addresses, and data: the read-only data in the ROM, and the RAM's first contents. Where the program has no instruction, the machine runs a `HALT` (`Instr.fallback`).
+    Instructions at addresses, and data: the read-only data in the ROM, and the RAM's first contents. Where the program has no instruction, the machine halts.
   ])
 
   #definition-block([Memory], [
-    Three regions: the input (read-only), the ROM (read-only: code and constants) and the RAM (`Zisk/ISA/Memory.lean`).
+    Three regions: the input (read-only), the ROM (read-only: code and constants) and the RAM (read-write).
   ])
 ][
   #definition-block([How a run ends], [
     - *Success*: it reaches `END_PC_ADDR`, and stays there.
-    - *Failure* (`State.Fails`): it runs a `HALT`, makes a computed jump from a result of $2^32$ or more, accesses memory outside the regions, or writes outside the RAM.
+    - *Failure*: it halts, makes a computed jump from a result of $2^32$ or more, accesses memory outside the regions, or writes outside the RAM.
   ])
 
   #theorem-box([What no accepted proof shows], [
@@ -142,7 +130,7 @@
 #align(center, pipeline)
 
 #cols(columns: (1.15fr, 1fr), gutter: 1.4em)[
-  #theorem-box([`ziskSystem_run`], [
+  #theorem-box([Theorem], [
     If the verifier accepts a proof for a valid ZisK program, then on some input ZisK's machine runs from `BOOT_ADDR` to `END_PC_ADDR`, no step fails, and the outputs it writes are the public outputs.
   ])
 
@@ -150,7 +138,25 @@
     The verifier checks constraints and the balance of the buses. That is enough for the rows of an accepted proof to be the steps of a run.
   ])
 ][
-  #corollary-note([Nobody writes for ZisK's machine], [
-    Users write Rust and compile it to RISC-V. The program ZisK proves is what its transpiler, `elf2rom`, made of the ELF file. The user cares about what *their* program does.
+  #corollary-note([Nobody (yet!) writes for ZisK's machine], [
+    Users write Rust and compile it to RISC-V. The program ZisK proves is what its transpiler, made of the ELF file. The user cares about what *their* program does.
+  ])
+]
+
+== The Goal
+
+#cols(columns: (1.1fr, 1fr), gutter: 1.4em)[
+  #theorem-box([Soundness for RISC-V (informal)], [
+    If ZisK's transpiler accepts an ELF file, and the verifier accepts a proof for the ZisK program it builds, then on some input the file's RISC-V program, *run as RISC-V*:
+    - *exits with code 0*, and
+    - its output words are the proof's *public outputs*;
+
+    unless, at some step before, it does something ZisK and RISC-V *disagree on*.
+  ])
+][
+  #example-panel([Three questions it raises], [
+    - What does "run as RISC-V" mean?
+    - Which programs does "unless" leave out?
+    - What is "the program it builds"?
   ])
 ]
