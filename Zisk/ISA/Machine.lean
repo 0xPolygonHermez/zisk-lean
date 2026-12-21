@@ -238,6 +238,22 @@ theorem State.run_wellFormed {prog : Program} (hprog : prog.Valid) {input : ℕ 
   | 0 => State.boot_wellFormed prog hin
   | t + 1 => State.step_wellFormed hprog (free t) (State.run_wellFormed hprog hin free t)
 
+/-- **The machine has 39 registers.** In every state of the run of a valid program, every register
+but `r1` to `r39` holds 0. -/
+theorem State.run_regs_eq_zero {prog : Program} (hprog : prog.Valid) (input : ℕ → ℕ)
+    (free : ℕ → ℕ × ℕ) {r : ℕ} (hr : ¬ (1 ≤ r ∧ r ≤ 39)) :
+    ∀ t, (State.run prog input free t).regs r = 0
+  | 0 => rfl
+  | t + 1 => by
+    have hv := prog.at_valid hprog.instr (State.run prog input free t).pc
+    have ih := State.run_regs_eq_zero hprog input free hr t
+    simp only [State.run, State.step, Instr.storeRegs]
+    split_ifs with h
+    · obtain ⟨-, -, h1, h2⟩ := hv.storeRegKind h
+      rw [Function.update_of_ne (by omega)]
+      exact ih
+    · exact ih
+
 /-- The memory writes of the instruction `ins` from the state `s`, whose loads see the free values
 `f`, each as its address and its width. -/
 def Instr.writes (ins : Instr) (s : State) (f : ℕ × ℕ) : List (ℕ × ℕ) :=
