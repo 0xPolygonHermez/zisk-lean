@@ -30,7 +30,7 @@
 
 #title-slide()
 
-== Roadmap
+== Contents
 
 // codly configuration emits (invisible) content, so it must sit inside a slide
 #codly(
@@ -42,6 +42,7 @@
 
 #cols(columns: (1fr, 1fr), gutter: 1.4em)[
   #definition-block([What we will see], [
+    + *ZisK's machine.* What proofs are about.
     + *The question.* What does "this AIR is correct" mean, formally?
     + *The model.* An AIR as data, and what it means for a trace to satisfy it.
     + *Meaning for buses.* Channels with a predicate: guarantees and requirements. Counted channels: balance used to count.
@@ -61,6 +62,7 @@
   ])
 ]
 
+#include "zisk-machine.typ"
 #include "question.typ"
 #include "model.typ"
 #include "channels.typ"

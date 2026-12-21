@@ -23,7 +23,7 @@
   ])
 
   #corollary-note([Size], [
-    The generated decoder alone is a chain of some 400 clauses. The proof has to go through all of it (§5).
+    The generated decoder alone is a chain of some 400 clauses. The proof has to go through all of it (§6).
   ])
 ]
 

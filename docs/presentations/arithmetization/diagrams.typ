@@ -144,3 +144,34 @@
     push-edge(<gms>, <bmc>),
   )
 }
+
+// A box with a title, for the pivot diagram
+#let box-node(pos, label, name: none, tint: palette.accent) = node(
+  pos,
+  label,
+  name: name,
+  fill: tint.transparentize(88%),
+  stroke: 0.8pt + tint,
+  corner-radius: 4pt,
+  inset: 7pt,
+)
+
+// ZisK's machine in the middle: what the AIRs prove of it, and what the simulation proves of it
+#let pivot = {
+  set text(size: 0.85em)
+  diagram(
+    spacing: (38mm, 10mm),
+    box-node(
+      (0, 0),
+      [*An accepted proof* \ #text(size: 0.85em)[constraints, balance]],
+      name: <proof>,
+      tint: palette.muted-ink,
+    ),
+    box-node((1, 0), [*A run of* \ *ZisK's machine*], name: <zisk>, tint: palette.gold),
+    box-node((2, 0), [*A run of the* \ *RISC-V program*], name: <rv>, tint: palette.muted-ink),
+    edge(<proof>, <zisk>, [Theorem 1], "-|>", stroke: 0.9pt + palette.gold),
+    edge(<zisk>, <rv>, [Theorem 2], "-|>", stroke: (paint: palette.muted-ink, thickness: 0.9pt, dash: "dashed")),
+    node((0.5, 0.75), text(size: 0.85em, fill: palette.muted-ink)[this talk: the AIRs]),
+    node((1.5, 0.75), text(size: 0.85em, fill: palette.muted-ink)[the simulation, proved separately]),
+  )
+}

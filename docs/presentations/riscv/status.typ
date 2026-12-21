@@ -43,7 +43,7 @@
   ])
 
   #example-panel([Bounds, again], [
-    ZisK computes in $FF_p$ and $NN$, RISC-V modulo $2^64$. Every agreement needs a bound: jumps below $2^32$, accesses in the regions.
+    ZisK computes in $ZZ$ and $NN$, RISC-V modulo $2^64$. Every agreement needs a bound: jumps below $2^32$, accesses in the regions.
   ])
 ][
   #example-panel([A relation, not a function], [
@@ -69,7 +69,7 @@
 ][
   #definition-block([Coverage], [
     - The A extension, the CSR instructions.
-    - Precompiles and `fcall`, ideally in a standard place (§7).
+    - Precompiles and `fcall`, ideally in a standard place (§8).
   ])
 ]
 

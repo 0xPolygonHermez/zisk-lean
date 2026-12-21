@@ -52,20 +52,20 @@
 
 ```lean
 structure Channel (F : Type) where
-  name : String
-  arity : ℕ
-  Predicate : (ℕ → F) → Vector F arity → Prop   -- on (publics, message)
+    name : String
+    arity : ℕ
+    Predicate : (ℕ → F) → Vector F arity → Prop   -- on (publics, message)
 
 def Channel.toRaw (channel : Channel F) : RawChannel F where
-  name := channel.name
-  arity := channel.arity
-  Guarantees publics mult msg := mult = -1 → channel.Predicate publics msg
-  Requirements publics mult msg := mult ≠ -1 → mult ≠ 0 → channel.Predicate publics msg
+    name := channel.name
+    arity := channel.arity
+    Guarantees publics mult msg := mult = -1 → channel.Predicate publics msg
+    Requirements publics mult msg := mult ≠ -1 → mult ≠ 0 → channel.Predicate publics msg
 
 def rangeChannel (min max : ℕ) : Channel (ZMod p) where
-  name := "range"
-  arity := 1
-  Predicate _ v := min ≤ v[0].val ∧ v[0].val ≤ max
+    name := "range"
+    arity := 1
+    Predicate _ v := min ≤ v[0].val ∧ v[0].val ≤ max
 ```
 
 #corollary-note([Reading it], [

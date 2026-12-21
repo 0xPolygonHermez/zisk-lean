@@ -32,20 +32,20 @@
 
 ```lean
 def ConstraintsHold (air : Air) (inst : Instance F) : Prop :=
-  ∀ c ∈ air.constraints, ∀ i < air.N, c.eval (air.env inst) i = 0
+    ∀ c ∈ air.constraints, ∀ i < air.N, c.eval (air.env inst) i = 0
 
 def Guarantees (channels : Channels F) (air : Air) (buses : List ℕ) (inst : Instance F) : Prop :=
-  ∀ x ∈ air.interactions inst, x.busId ∈ buses → x.Guarantees (channels x.busId) inst.publics
+    ∀ x ∈ air.interactions inst, x.busId ∈ buses → x.Guarantees (channels x.busId) inst.publics
 
 def Requirements (channels : Channels F) (air : Air) (inst : Instance F) : Prop :=
-  ∀ x ∈ air.interactions inst, x.Requirements (channels x.busId) inst.publics
+    ∀ x ∈ air.interactions inst, x.Requirements (channels x.busId) inst.publics
 
 def Soundness (channels : Channels F) (air : Air) (guaranteeBuses : List ℕ)
-    (Spec : Instance F → Prop) : Prop :=
-  ∀ inst : Instance F,
-    air.ConstraintsHold inst →
-    air.Guarantees channels guaranteeBuses inst →
-    air.Requirements channels inst ∧ Spec inst
+        (Spec : Instance F → Prop) : Prop :=
+    ∀ inst : Instance F,
+        air.ConstraintsHold inst →
+        air.Guarantees channels guaranteeBuses inst →
+        air.Requirements channels inst ∧ Spec inst
 ```
 
 #corollary-note([Reading it], [
@@ -57,17 +57,17 @@ def Soundness (channels : Channels F) (air : Air) (guaranteeBuses : List ℕ)
 #cols(columns: (1.05fr, 1fr), gutter: 1.4em)[
   ```lean
   structure FormalAir ... where
-    ...
-    countedBuses : List ℕ := []
-    pushes : ℕ → Instance F → List (Array F)
-    pulls : ℕ → Instance F → List (Array F)
-    ledger : ∀ bus ∈ countedBuses, ∀ inst,
-      air.ConstraintsHold inst →
-      UnitMultsOn bus (air.interactions inst) ∧
-      (pushesOn bus (air.interactions inst)).Perm
-        (pushes bus inst) ∧
-      (pullsOn bus (air.interactions inst)).Perm
-        (pulls bus inst)
+      ...
+      countedBuses : List ℕ := []
+      pushes : ℕ → Instance F → List (Array F)
+      pulls : ℕ → Instance F → List (Array F)
+      ledger : ∀ bus ∈ countedBuses, ∀ inst,
+          air.ConstraintsHold inst →
+          UnitMultsOn bus (air.interactions inst) ∧
+          (pushesOn bus (air.interactions inst)).Perm
+              (pushes bus inst) ∧
+          (pullsOn bus (air.interactions inst)).Perm
+              (pulls bus inst)
   ```
 ][
   #definition-block([Ledger], [
@@ -258,17 +258,17 @@ airtemplate RangeTable(const int N, const int min, const int max) {
 
 ```lean
 def rangeTableAir (min max N : ℕ) : Air where
-  name := "RangeTable"
-  N := N
-  witness := ["mul"]
-  fixed := [{ name := "RANGE", value := fun i => (rangeValue min max i : ℤ) }]
-  busTerms := [lookupProves (rangeBusId min max) [.fixed 0 0] (.witness 0 0)]
+    name := "RangeTable"
+    N := N
+    witness := ["mul"]
+    fixed := [{ name := "RANGE", value := fun i => (rangeValue min max i : ℤ) }]
+    busTerms := [lookupProves (rangeBusId min max) [.fixed 0 0] (.witness 0 0)]
 
 theorem rangeTableAir_soundness (min max N : ℕ) (channels : Channels (ZMod p))
-    (h_channel : channels (rangeBusId min max) = (rangeChannel min max).toRaw)
-    (h_le : min ≤ max) (hp : max < p) :
-    (rangeTableAir min max N).Soundness channels [] fun _ => True := by
-  ...
+        (h_channel : channels (rangeBusId min max) = (rangeChannel min max).toRaw)
+        (h_le : min ≤ max) (hp : max < p) :
+        (rangeTableAir min max N).Soundness channels [] fun _ => True := by
+    ...
 ```
 
 == Example 2 — Pure Constraints: BinaryAdd

@@ -38,15 +38,15 @@
 #cols(columns: (1fr, 1.25fr), gutter: 1.2em)[
   ```lean
   inductive Expr where
-    | const (c : ℤ)
-    | witness (col : ℕ) (offset : ℤ)
-    | fixed (col : ℕ) (offset : ℤ)
-    | airval (idx : ℕ)
-    | pub (idx : ℕ)
-    | add (a b : Expr)
-    | sub (a b : Expr)
-    | mul (a b : Expr)
-    | neg (a : Expr)
+      | const (c : ℤ)
+      | witness (col : ℕ) (offset : ℤ)
+      | fixed (col : ℕ) (offset : ℤ)
+      | airval (idx : ℕ)
+      | pub (idx : ℕ)
+      | add (a b : Expr)
+      | sub (a b : Expr)
+      | mul (a b : Expr)
+      | neg (a : Expr)
   ```
 
   #corollary-note([Reading it], [
@@ -55,20 +55,20 @@
 ][
   ```lean
   structure BusTerm where
-    scope : BusScope := .row   -- row | instance
-    kind : BusKind   -- proves | assumes
-    busId : ℕ
-    mult : Expr := 1
-    msg : List Expr
+      scope : BusScope := .row   -- row | instance
+      kind : BusKind   -- proves | assumes
+      busId : ℕ
+      mult : Expr := 1
+      msg : List Expr
 
   structure Air where
-    name : String
-    N : ℕ
-    witness : List String
-    fixed : List FixedColumn := []
-    airvals : List String := []
-    constraints : List Expr := []
-    busTerms : List BusTerm := []
+      name : String
+      N : ℕ
+      witness : List String
+      fixed : List FixedColumn := []
+      airvals : List String := []
+      constraints : List Expr := []
+      busTerms : List BusTerm := []
   ```
 ]
 

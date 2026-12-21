@@ -80,13 +80,13 @@
 #cols(columns: (1.05fr, 1fr), gutter: 1.4em)[
   ```lean
   theorem matched (fs : FormalSystem F) ...
-      (constraints : w.ConstraintsHold)
-      (balanced : w.Balanced publics)
-      (h_bus : bus ∈ fs.countedBuses) :
-      (w.pushed publics bus fun k =>
-          (fs.formal k).ledgerPushes bus).Perm
-        (w.pulled publics bus fun k =>
-          (fs.formal k).ledgerPulls bus) ∧ ...
+          (constraints : w.ConstraintsHold)
+          (balanced : w.Balanced publics)
+          (h_bus : bus ∈ fs.countedBuses) :
+          (w.pushed publics bus fun k =>
+                  (fs.formal k).ledgerPushes bus).Perm
+              (w.pulled publics bus fun k =>
+                  (fs.formal k).ledgerPulls bus) ∧ ...
   ```
   #corollary-note([System soundness, third part], [
     A system's counted buses are those its AIRs count, and every AIR that uses one must count it: nothing reaches it outside the ledgers. Then what the global terms and every instance push is what they pull.

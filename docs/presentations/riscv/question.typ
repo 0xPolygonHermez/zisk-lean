@@ -4,24 +4,6 @@
 
 = The Question
 
-== ZisK Proves Its Own Machine
-
-#align(center, pipeline)
-
-#cols(columns: (1.15fr, 1fr), gutter: 1.4em)[
-  #theorem-box([`ziskSystem_run`], [
-    If the verifier accepts a proof for a valid ZisK program, then on some input ZisK's machine runs from `BOOT_ADDR` to `END_PC_ADDR`, no step fails, and the outputs it writes are the public outputs.
-  ])
-
-  #corollary-note([Proved from the AIRs], [
-    The verifier checks constraints and the balance of the buses. That is enough for the rows of an accepted proof to be the steps of a run.
-  ])
-][
-  #corollary-note([Nobody writes for ZisK's machine], [
-    Users write Rust and compile it to RISC-V. The program ZisK proves is what its transpiler, `elf2rom`, made of the ELF file. The user cares about what *their* program does.
-  ])
-]
-
 == The Goal
 
 #cols(columns: (1.1fr, 1fr), gutter: 1.4em)[
@@ -34,9 +16,9 @@
   ])
 ][
   #example-panel([Three questions it raises], [
-    - What does "run as RISC-V" mean? #h(1fr) _Sail's model: §3._
-    - Which programs does "unless" leave out? #h(1fr) _§7._
-    - What is "the program it builds"? #h(1fr) _The transpiler: §6._
+    - What does "run as RISC-V" mean? #h(1fr) _Sail's model: §4._
+    - Which programs does "unless" leave out? #h(1fr) _§8._
+    - What is "the program it builds"? #h(1fr) _The transpiler: §7._
   ])
 
   #corollary-note([Same shape as ZisK's theorem], [
@@ -48,20 +30,20 @@
 
 ```lean
 theorem riscv_run [Fact (2 ^ 36 < p)] (file : List (Fin 256)) (prog : Program)
-    (h : elf2rom file = .ok prog)
-    (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (hN_max : N ≤ MAX_STEPS) (hpM : M * 2 ^ 39 + 2 ^ 40 < p)
-    (publics : ℕ → ZMod p)
-    (w : (ziskSystem N M hN hM prog (elf2rom_valid two_pow_32_lt h)).system.Witness (ZMod p))
-    (accepts : (ziskSystem N M hN hM prog (elf2rom_valid two_pow_32_lt h)).system.Accepts
-      publics w prog.romCommitment)
-    (hregions : ∀ input free, InRegionsUntil prog input free MAX_STEPS) :
-    ∃ E : ElfPayload, collectElfPayload file = .ok E ∧ ∃ hE : E.WellFormed,
-    ∃ input : ℕ → ℕ, (∀ a, input a < 256) ∧
-      ∃ (free : ℕ → BitVec 64) (pick : (n : ℕ) → 0 < n → Fin n) (s0 : RvState) (n : ℕ),
-        IsStart (BitVec.ofNat 64 E.entry) RA0 ((E.toRv hE).mem0 input) s0 ∧
-        (((run RA0 free pick n s0).1 = .exit 0 ∧
-          ∀ i < NUM_PUBLIC_OUTPUTS,
-            (readBytes (run RA0 free pick n s0).2.mem (OUTPUT_ADDR + 8 * i) 8).toNat =
-              publicOutput publics i) ∨
-        ∃ k < n, Breaks (E.toRv hE) (run RA0 free pick k s0).2)
+        (h : elf2rom file = .ok prog)
+        (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (hN_max : N ≤ MAX_STEPS) (hpM : M * 2 ^ 39 + 2 ^ 40 < p)
+        (publics : ℕ → ZMod p)
+        (w : (ziskSystem N M hN hM prog (elf2rom_valid h)).system.Witness (ZMod p))
+        (accepts : (ziskSystem N M hN hM prog (elf2rom_valid h)).system.Accepts
+            publics w prog.romCommitment)
+        (hregions : ∀ input free, InRegionsUntil prog input free MAX_STEPS) :
+        ∃ E : ElfPayload, collectElfPayload file = .ok E ∧ ∃ hE : E.WellFormed,
+        ∃ input : ℕ → ℕ, (∀ a, input a < 256) ∧
+            ∃ (free : ℕ → BitVec 64) (pick : (n : ℕ) → 0 < n → Fin n) (s0 : RvState) (n : ℕ),
+                IsStart (BitVec.ofNat 64 E.entry) RA0 ((E.toRv hE).mem0 input) s0 ∧
+                (((run RA0 free pick n s0).1 = .exit 0 ∧
+                    ∀ i < NUM_PUBLIC_OUTPUTS,
+                        (readBytes (run RA0 free pick n s0).2.mem (OUTPUT_ADDR + 8 * i) 8).toNat =
+                            publicOutput publics i) ∨
+                ∃ k < n, Breaks (E.toRv hE) (run RA0 free pick k s0).2)
 ```

@@ -120,7 +120,7 @@
 == Closing the Argument
 
 #cols(columns: (1fr, 1fr), gutter: 1.4em)[
-  #definition-block([From `ziskSystem_run`], [
+  #definition-block([From Theorem 1], [
     ZisK's run reaches `END_PC_ADDR` at some step $n$, stays there (`bios_end`), and *no step fails* (`NoFail`).
   ])
 
@@ -133,7 +133,7 @@
     What is left: *exit 0 with the public outputs*, or *breaks*.
   ]
 ][
-  #theorem-box([`riscv_run_of_translates`], [
+  #theorem-box([Theorems 1 and 2 (`riscv_run_of_translates`)], [
     For any valid transpilation `prog` of a RISC-V program $P$: if the verifier accepts a proof for `prog`, then on some input $P$, run as RISC-V, exits with code 0 with the public outputs, or breaks before.
   ])
 

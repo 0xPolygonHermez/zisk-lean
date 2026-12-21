@@ -1,5 +1,4 @@
-# Each talk is a folder with its entry point, `slides.typ`, and shares the theme, `template.typ`,
-# which sits outside it: Typst must be told to read from this directory (`--root .`).
+# Each talk is a folder with its entry point, `slides.typ`
 
 TALKS := arithmetization riscv
 

@@ -11,7 +11,7 @@
   ),
   footer: [],
   config-info(
-    title: [From a Proof to a RISC-V Run],
+    title: [From a ZisK Proof to a RISC-V Run],
     subtitle: [Verifying ZisK against the RISC-V specification],
     author: [Héctor Masip-Ardevol],
     institution: [ZisK],
@@ -29,7 +29,7 @@
 
 #title-slide()
 
-== Roadmap
+== Contents
 
 // codly configuration emits (invisible) content, so it must sit inside a slide
 #codly(
@@ -41,6 +41,7 @@
 
 #cols(columns: (1fr, 1fr), gutter: 1.4em)[
   #definition-block([What we will see], [
+    + *ZisK's machine.* Where both halves of the proof meet.
     + *The question.* What a proof says about a RISC-V program.
     + *What you have to trust.* Sail, the machine, the transpiler.
     + *Two machines.* RISC-V, ZisK, and related states.
@@ -52,7 +53,7 @@
   ])
 ][
   #example-panel([What we take as given], [
-    ZisK's own theorem, `ziskSystem_run`: an accepted proof gives a run of *ZisK's machine* that ends. We use it as a black box.
+    ZisK's own theorem (Theorem 1, `ziskSystem_run`): an accepted proof gives a run of *ZisK's machine* that ends. We use it as a black box.
 
     It is proved in the same repository, from ZisK's AIRs. How is not the subject here.
   ])
@@ -62,6 +63,7 @@
   ])
 ]
 
+#include "zisk-machine.typ"
 #include "question.typ"
 #include "trust.typ"
 #include "machines.typ"

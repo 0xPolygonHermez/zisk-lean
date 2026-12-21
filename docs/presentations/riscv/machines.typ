@@ -20,24 +20,24 @@
 ][
   ```lean
   def handle (fi : BitVec 64) :
-      (eff : InstructionEffect) → RvM eff.ret
-    | .regRead r _ => do return (← get).regs r
-    | .regWrite r _ v => modify fun s =>
-        { s with regs := Function.update s.regs r v }
-    | .memRead req => do
-      let s ← get
-      let a := req.address.toNat
-      let value :=
-        if a = FREE_INPUT_ADDR ∧ req.size = 8
-        then BitVec.ofNat _ fi.toNat
-        else readBytes s.mem a req.size
-      return .ok (value, 0)
-    | .memWrite req v _ => do
-      let a := req.address.toNat
-      modify fun s =>
-        { s with mem := writeBytes s.mem a req.size v }
-      return .ok ()
-    ...
+          (eff : InstructionEffect) → RvM eff.ret
+      | .regRead r _ => do return (← get).regs r
+      | .regWrite r _ v => modify fun s =>
+              { s with regs := Function.update s.regs r v }
+      | .memRead req => do
+          let s ← get
+          let a := req.address.toNat
+          let value :=
+              if a = FREE_INPUT_ADDR ∧ req.size = 8
+              then BitVec.ofNat _ fi.toNat
+              else readBytes s.mem a req.size
+          return .ok (value, 0)
+      | .memWrite req v _ => do
+          let a := req.address.toNat
+          modify fun s =>
+              { s with mem := writeBytes s.mem a req.size v }
+          return .ok ()
+      ...
   ```
 ]
 
@@ -46,16 +46,16 @@
 #cols(columns: (1.2fr, 1fr), gutter: 1.4em)[
   ```lean
   def step (ra0 fi : BitVec 64) (pick : …) (s : RvState) :
-      RvStatus × RvState :=
-    if s.regs .PC = ra0 then (.exit 0, s)
-    else if s.word = ECALL ∧ s.regs .x17 = SYS_EXIT then
-      (.exit (s.regs .x10), s)
-    else
-      match interpret fi pick (try_step 0 false) s with
-      | .ok _ s' =>
-        if s'.regs .PC = TRAP_ADDR then (.failure, s')
-        else (.running, s')
-      | .error _ s' => (.failure, s')
+          RvStatus × RvState :=
+      if s.regs .PC = ra0 then (.exit 0, s)
+      else if s.word = ECALL ∧ s.regs .x17 = SYS_EXIT then
+          (.exit (s.regs .x10), s)
+      else
+          match interpret fi pick (try_step 0 false) s with
+          | .ok _ s' =>
+              if s'.regs .PC = TRAP_ADDR then (.failure, s')
+              else (.running, s')
+          | .error _ s' => (.failure, s')
   ```
 
   #corollary-note([`try_step`], [
@@ -72,18 +72,18 @@
   ])
 ]
 
-== ZisK's Side: Its Machine and Its BIOS
+== ZisK's BIOS
 
 #cols(columns: (1fr, 1.1fr), gutter: 1.4em)[
-  #definition-block([ZisK's machine (`Zisk/ISA/`)], [
-    A state is a pc in $FF_p$, the last result $c$, a memory of bytes and the registers `r1`–`r39`. `State.step` runs the instruction at the pc; `State.run` runs from `BOOT_ADDR`, with the input and the prover's free values.
+  #definition-block([The same around every program], [
+    ZisK's machine runs the program inside a few instructions of its own, the same for every program but for its entry: they start it, end it, and handle its system calls (`Zisk/ISA/Bios.lean`).
   ])
 
   #corollary-note([Checked against ZisK], [
     The BIOS is ZisK's `rom_layout.rs`, row by row. Its theorems say what ZisK's run does there: `bios_start`, `bios_output`, `bios_exit_zero`, `bios_exit_halt`, `bios_end`.
   ])
 ][
-  #example-panel([The BIOS, around every program], [
+  #example-panel([The BIOS], [
     #set text(size: 0.85em)
     #table(
       columns: (auto, 1fr),
@@ -102,17 +102,17 @@
 
 #cols(columns: (1.1fr, 1fr), gutter: 1.4em)[
   ```lean
-  structure Related (s : RvState) (z : State p) : Prop where
-    pc : (s.regs .PC).toNat = z.pc.val
-    regs : ∀ i, 1 ≤ i → i < 32 → (s.x i).toNat = z.regs i
-    mem : ∀ a, InRegions a → ¬ InSystemArea a →
-      (s.mem a).toNat = z.mem a
+  structure Related (s : RvState) (z : State) : Prop where
+      pc : ((s.regs .PC).toNat : ℤ) = z.pc
+      regs : ∀ i, 1 ≤ i → i < 32 → (s.x i).toNat = z.regs i
+      mem : ∀ a, InRegions a → ¬ InSystemArea a →
+          (s.mem a).toNat = z.mem a
 
   structure RvInv (P : RvProgram) (s : RvState) : Prop where
-    ready : s.Ready
-    mtvec : s.regs .mtvec = TRAP_ADDR
-    rom : ∀ a, ROM_ADDR ≤ a → a < ROM_ADDR + ROM_SIZE →
-      (s.mem a).toNat = P.data a
+      ready : s.Ready
+      mtvec : s.regs .mtvec = TRAP_ADDR
+      rom : ∀ a, ROM_ADDR ≤ a → a < ROM_ADDR + ROM_SIZE →
+          (s.mem a).toNat = P.data a
   ```
 ][
   #definition-block([Related], [
@@ -124,6 +124,6 @@
   ])
 
   #corollary-note([Not the system area], [
-    ZisK keeps its own registers there, in the RAM. A RISC-V program has no business there (difference 6, §7).
+    ZisK keeps its own registers there, in the RAM. A RISC-V program has no business there (difference 6, §8).
   ])
 ]

@@ -45,19 +45,19 @@
 
 == The Same Value, Two Kinds of Arithmetic
 
-#cols(columns: (1.15fr, 1fr), gutter: 1.4em)[
+#cols(columns: (1.6fr, 1fr), gutter: 1.4em)[
   ```lean
-  theorem opResult_sailRFun (op : ROp) (hop : op ∈ regOps)
-      (x y : BitVec 64) :
-      opResult op.zop x.toNat y.toNat = (sailRFun op x y).toNat
+  theorem opResult_sailRFun (op : ROp)
+          (hop : op ∈ regOps) (x y : BitVec 64) :
+          opResult op.zop x.toNat y.toNat = (sailRFun op x y).toNat
 
   -- Zbs's bset, one of the cases
   lemma opResult_bset (x y : BitVec 64) :
-      opResult OP_BSET x.toNat y.toNat =
-        (SailRV64.zbs_rtype y x .BSET).toNat := by
-    ...
-    · exact congrArg BitVec.toNat (by
-        revert h; unfold bitMask; bv_decide)
+          opResult OP_BSET x.toNat y.toNat =
+              (SailRV64.zbs_rtype y x .BSET).toNat := by
+      ...
+      · exact congrArg BitVec.toNat (by
+              revert h; unfold bitMask; bv_decide)
   ```
 ][
   #definition-block([Two sides], [
@@ -76,8 +76,8 @@
   #definition-block([Two targets], [
     *RISC-V*: $("rs1" + "imm") and not 1$, modulo $2^64$.
 
-    *ZisK*: the result $c$, *cut to 32 bits*, plus the offset, *in the field*:
-    $ p c' = (c mod 2^32) + j_1 quad (in FF_p) $
+    *ZisK*: the result $c$, *cut to 32 bits*, plus the offset, as integers:
+    $ p c' = (c mod 2^32) + j_1 quad (in ZZ) $
     They agree when the jump is from and to addresses below $2^32$ (`JumpsUntil`).
   ])
 

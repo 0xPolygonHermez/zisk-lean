@@ -51,8 +51,14 @@
     step-edge(<elf>, <rom>, text(size: 0.85em)[`elf2rom`]),
     step-edge(<rom>, <proof>, text(size: 0.85em)[prover], tint: palette.muted-ink),
     step-edge(<proof>, <ok>, text(size: 0.85em)[verifier], tint: palette.muted-ink),
-    span-edge((2, 0.75), (4, 0.75), text(size: 0.9em)[`ziskSystem_run`: a run of *ZisK's machine*], label-side: right),
-    span-edge((1, 1.45), (4, 1.45), text(size: 0.9em)[`riscv_run`: a run of *the RISC-V program*], label-side: right, tint: palette.accent),
+    span-edge((2, 0.75), (4, 0.75), text(size: 0.9em)[Theorem 1: a run of *ZisK's machine*], label-side: right),
+    span-edge(
+      (1, 1.45),
+      (4, 1.45),
+      text(size: 0.9em)[Theorems 1 and 2: a run of *the RISC-V program*],
+      label-side: right,
+      tint: palette.accent,
+    ),
   )
 }
 
@@ -133,5 +139,25 @@
       [`Translates`],
       label-side: right,
     ),
+  )
+}
+
+// ZisK's machine in the middle: what the AIRs prove of it, and what the simulation proves of it
+#let pivot = {
+  set text(size: 0.85em)
+  diagram(
+    spacing: (38mm, 10mm),
+    box-node(
+      (0, 0),
+      [*An accepted proof* \ #text(size: 0.85em)[constraints, balance]],
+      name: <proof>,
+      tint: palette.muted-ink,
+    ),
+    box-node((1, 0), [*A run of* \ *ZisK's machine*], name: <zisk>, tint: palette.gold),
+    box-node((2, 0), [*A run of the* \ *RISC-V program*], name: <rv>),
+    step-edge(<proof>, <zisk>, [Theorem 1], tint: palette.gold),
+    step-edge(<zisk>, <rv>, [Theorem 2]),
+    node((0.5, 0.35), text(size: 0.85em, fill: palette.muted-ink)[the AIRs]),
+    node((1.5, 0.35), text(size: 0.85em, fill: palette.muted-ink)[the simulation]),
   )
 }

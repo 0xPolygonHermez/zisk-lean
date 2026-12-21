@@ -41,16 +41,17 @@
 
 == What a Transpilation Is
 
-#cols(columns: (1.1fr, 1fr), gutter: 1.4em)[
+#cols(columns: (1.75fr, 1fr), gutter: 1.4em)[
   ```lean
-  structure Translates (P : RvProgram) (prog : Program) : Prop where
-    code : ∀ a w inst, P.code a = some w → decode w = some inst →
-      ∃ ia, ∀ e ∈ translate w a ia inst, prog.atNat e.1 = e.2
-    data : ∀ a, prog.dataByte a = P.data a
-    bios : ∀ e ∈ bios P.entry, prog.atNat e.1 = e.2
-    addrs : ∀ r < prog.size, prog.addr r < 2 ^ 32
-    holes : ∀ r < prog.size,
-      prog.addr r % 4 ≠ 2 ∧ prog.addr r ≠ TRAP_ADDR.toNat
+  structure Translates (P : RvProgram) (prog : Program) :
+          Prop where
+      code : ∀ a w inst, P.code a = some w → decode w = some inst →
+          ∃ ia, ∀ e ∈ translate w a ia inst, prog.atNat e.1 = e.2
+      data : ∀ a, prog.dataByte a = P.data a
+      bios : ∀ e ∈ bios P.entry, prog.atNat e.1 = e.2
+      addrs : ∀ r < prog.size, prog.addr r < 2 ^ 32
+      holes : ∀ r < prog.size,
+          prog.addr r % 4 ≠ 2 ∧ prog.addr r ≠ TRAP_ADDR.toNat
   ```
 ][
   #definition-block([A ZisK program is a transpilation of $P$ if it holds], [
