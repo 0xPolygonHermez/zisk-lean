@@ -76,7 +76,7 @@ def Instr.halts (ins : Instr) : Bool := !ins.external && decide (ins.op = OP_HAL
 def Instr.accessesMemory (ins : Instr) : Bool :=
   ins.aSrcMem || ins.bSrcMem || ins.bSrcInd || ins.storeMem || ins.storeInd
 
-/-- The instruction the machine runs where the program has none. -/
+/-- The instruction the machine runs that no program can provide. -/
 def Instr.fallback : Instr :=
   ⟨OP_HALT, false, false, false, 0, false, false, 0, false, 0, 0, 0, false, false, 0, false, 0, 8,
     false, false, false, false, false⟩
@@ -127,5 +127,9 @@ structure Instr.Valid (ins : Instr) : Prop where
   jmp1 : ins.jmp1.natAbs < 2 ^ 32
   /-- The second jump offset is below `2³²` in size. -/
   jmp2 : ins.jmp2.natAbs < 2 ^ 32
+
+/-- The fallback is a valid instruction. -/
+lemma Instr.fallback_valid : Instr.fallback.Valid := by
+  constructor <;> simp [Instr.fallback, mainOps]
 
 end Zisk

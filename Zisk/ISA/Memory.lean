@@ -109,6 +109,13 @@ lemma load8_lt {mem : ℕ → ℕ} (h : ∀ x, mem x < 256) (a : ℕ) : load8 me
   rw [load8, loadN, ← bytesN_eq_sum (fun k => mem (a + k)) 8]
   exact bytesN_lt fun k _ => h _
 
+/-- The `w ≤ 8` bytes from `a` of a memory of bytes are a 64-bit word. -/
+lemma loadN_lt {mem : ℕ → ℕ} (h : ∀ x, mem x < 256) (a : ℕ) {w : ℕ} (hw : w ≤ 8) :
+    loadN mem a w < 2 ^ 64 := by
+  rw [loadN, ← bytesN_eq_sum (fun k => mem (a + k)) w]
+  exact (bytesN_lt fun k _ => h _).trans_le
+    (by rw [show (2 : ℕ) ^ 64 = 256 ^ 8 by norm_num]; exact Nat.pow_le_pow_right (by norm_num) hw)
+
 /-- Storing a word keeps every byte a byte. -/
 lemma store8_lt {mem : ℕ → ℕ} (h : ∀ x, mem x < 256) (a v x : ℕ) : store8 mem a v x < 256 :=
   storeN_lt h a v 8 x

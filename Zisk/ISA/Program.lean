@@ -152,6 +152,13 @@ lemma Program.at_jmp (prog : Program) (hins : ∀ r < prog.size, (prog.instr r).
     exact ⟨this.jmp1, this.jmp2⟩
   · simp [Instr.fallback]
 
+/-- The instruction at any `pc` of a valid program is valid. -/
+lemma Program.at_valid (prog : Program)
+    (hins : ∀ r < prog.size, (prog.instr r).Valid) (pc : R) : (prog.at pc).Valid := by
+  rcases prog.at_cases' pc with ⟨r, hr, -, e⟩ | ⟨-, e⟩
+  · rw [e]; exact hins r hr
+  · rw [e]; exact Instr.fallback_valid
+
 /-- Where the instruction does not halt, it is the program's: `pc` is the address of one, as the
 fallback halts. -/
 lemma Program.addr_of_halts_false (prog : Program) {pc : R}
