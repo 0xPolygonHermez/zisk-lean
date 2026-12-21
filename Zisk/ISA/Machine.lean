@@ -35,9 +35,9 @@ def MAX_STEP_BITS : ℕ := 36
 def MAX_STEPS : ℕ := 2 ^ MAX_STEP_BITS
 
 /-- The state of the machine. -/
-@[ext] structure State (p : ℕ) where
+@[ext] structure State where
   /-- The program counter: the address of the next instruction to run. -/
-  pc : ZMod p
+  pc : ℤ
   /-- The result of the last instruction run. -/
   c : ℕ
   /-- The memory, byte by byte: the byte at each byte address. -/
@@ -139,8 +139,8 @@ def bootMem (prog : Program) (input : ℕ → ℕ) : ℕ → ℕ :=
     if INPUT_ADDR ≤ a ∧ a < INPUT_ADDR + INPUT_WINDOW_SIZE then input a else prog.dataByte a
 
 /-- Where the run starts. -/
-def State.boot (prog : Program) (input : ℕ → ℕ) : State p :=
-  ⟨(BOOT_ADDR : ZMod p), 0, bootMem prog input, fun _ => 0⟩
+def State.boot (prog : Program) (input : ℕ → ℕ) : State :=
+  ⟨(BOOT_ADDR : ℤ), 0, bootMem prog input, fun _ => 0⟩
 
 /-- The source of operand `a`. -/
 def Instr.srcA (ins : Instr) (c : ℕ) (mem regs : ℕ → ℕ) : ℕ :=
@@ -181,23 +181,48 @@ def Instr.storeRegs (ins : Instr) (regs : ℕ → ℕ) (v : ℕ) : ℕ → ℕ :
   if ins.storeReg then Function.update regs ins.storeOffset v else regs
 
 /-- The next program counter. -/
-def nextPc (ins : Instr) (pc : ZMod p) (c flag : ℕ) : ZMod p :=
-  (ins.setPc.toNat : ZMod p) * (((c % 2 ^ 32 : ℕ) : ZMod p) + (ins.jmp1 : ZMod p)) +
-    (1 - (ins.setPc.toNat : ZMod p)) * (pc + (ins.jmp2 : ZMod p)) +
-    (flag : ZMod p) * ((ins.jmp1 : ZMod p) - (ins.jmp2 : ZMod p))
+def nextPc (ins : Instr) (pc : ℤ) (c flag : ℕ) : ℤ :=
+  (ins.setPc.toNat : ℤ) * (((c % 2 ^ 32 : ℕ) : ℤ) + ins.jmp1) +
+    (1 - (ins.setPc.toNat : ℤ)) * (pc + ins.jmp2) + (flag : ℤ) * (ins.jmp1 - ins.jmp2)
+
+/-- The flag of an instruction is 0 or 1. -/
+lemma Instr.flag_le_one (ins : Instr) (a b : ℕ) : ins.flag a b ≤ 1 := by
+  unfold Instr.flag
+  split_ifs
+  · exact opFlag_le_one _ _ _
+  · omega
+  · omega
+
+/-- From an address below `2³²`, with jumps below `2³²` in size and a flag of 0 or 1, the next
+program counter is within `2³⁵` of 0. -/
+lemma nextPc_bound (ins : Instr) {pc : ℤ} (c : ℕ) {flag : ℕ} (h0 : 0 ≤ pc) (h1 : pc < 2 ^ 32)
+    (hj1 : ins.jmp1.natAbs < 2 ^ 32) (hj2 : ins.jmp2.natAbs < 2 ^ 32) (hf : flag ≤ 1) :
+    -2 ^ 35 < nextPc ins pc c flag ∧ nextPc ins pc c flag < 2 ^ 35 := by
+  have hc : c % 2 ^ 32 < 2 ^ 32 := Nat.mod_lt _ (by norm_num)
+  unfold nextPc
+  rcases Nat.le_one_iff_eq_zero_or_eq_one.1 hf with rfl | rfl <;>
+    cases ins.setPc <;> simp <;> omega
 
 /-- One step, whose loads of `a` and `b` see the free values `f`: run the instruction at `pc` on
 its operands, store its result if it does, and move to the next instruction with its result. -/
-def State.step (prog : Program) (f : ℕ × ℕ) (s : State p) : State p :=
+def State.step (prog : Program) (f : ℕ × ℕ) (s : State) : State :=
   let ins := prog.at s.pc
   let a := ins.srcA s.c (withFree s.mem f.1) s.regs
   let b := ins.srcB a s.c (withFree s.mem f.2) s.regs
   let c := ins.result a b
-  let v := ins.storeValue s.pc.val c
+  let v := ins.storeValue s.pc.toNat c
   ⟨nextPc ins s.pc c (ins.flag a b), c, ins.store a s.mem v, ins.storeRegs s.regs v⟩
 
+/-- From an address below `2³²`, a step of a program of valid instructions moves the program
+counter to within `2³⁵` of 0. -/
+lemma State.step_pc_bound (prog : Program) (hins : ∀ r < prog.size, (prog.instr r).Valid)
+    (f : ℕ × ℕ) {s : State} (h0 : 0 ≤ s.pc) (h1 : s.pc < 2 ^ 32) :
+    -2 ^ 35 < (State.step prog f s).pc ∧ (State.step prog f s).pc < 2 ^ 35 := by
+  obtain ⟨hj1, hj2⟩ := prog.at_jmp hins s.pc
+  exact nextPc_bound _ _ h0 h1 hj1 hj2 (Instr.flag_le_one _ _ _)
+
 /-- The run of `prog` on the input `input`, with the free values `free t` at step `t`. -/
-def State.run (prog : Program) (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ) : ℕ → State p
+def State.run (prog : Program) (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ) : ℕ → State
   | 0 => State.boot prog input
   | t + 1 => State.step prog (free t) (State.run prog input free t)
 
@@ -205,18 +230,18 @@ def State.run (prog : Program) (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ)
 program halts with on an error, and the one the machine runs where the program has none
 (`Instr.fallback`); or it makes a computed jump from a result of `2³²` or more, of which ZisK jumps
 from the low 32 bits only (`nextPc`). -/
-def State.Fails (prog : Program) (f : ℕ × ℕ) (s : State p) : Prop :=
+def State.Fails (prog : Program) (f : ℕ × ℕ) (s : State) : Prop :=
   (prog.at s.pc).halts = true ∨ ((prog.at s.pc).setPc = true ∧ 2 ^ 32 ≤ (State.step prog f s).c)
 
 /-- No step among the first `n` of the run of `prog` on the input `input` fails. -/
 def NoFail (prog : Program) (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ) (n : ℕ) : Prop :=
-  ∀ k < n, ¬ State.Fails prog (free k) (State.run (p := p) prog input free k)
+  ∀ k < n, ¬ State.Fails prog (free k) (State.run prog input free k)
 
 /-! ## Public Outputs -/
 
 /-- The step from `s` writes only the public outputs the public inputs hold: if it runs a
 `PUBOUT`, its index is below `NUM_PUBLIC_OUTPUTS` and its value is that public output. -/
-def State.OutputAgrees (prog : Program) (publics : ℕ → ZMod p) (f : ℕ × ℕ) (s : State p) : Prop :=
+def State.OutputAgrees (prog : Program) (publics : ℕ → ZMod p) (f : ℕ × ℕ) (s : State) : Prop :=
   (prog.at s.pc).external = true →
     OpPublic publics (prog.at s.pc).op ((prog.at s.pc).srcA s.c (withFree s.mem f.1) s.regs)
       ((prog.at s.pc).srcB ((prog.at s.pc).srcA s.c (withFree s.mem f.1) s.regs) s.c
@@ -231,7 +256,7 @@ def OutputsAgree (prog : Program) (publics : ℕ → ZMod p) (input : ℕ → �
 /-- Step `k` of the run of `prog` on the input `input` writes the value `v` to public output
 `i`. -/
 def WritesOutput (prog : Program) (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ) (k i v : ℕ) : Prop :=
-  ∃ s : State p, State.run prog input free k = s ∧
+  ∃ s : State, State.run prog input free k = s ∧
     (prog.at s.pc).external = true ∧ (prog.at s.pc).op = OP_PUBOUT ∧
     (prog.at s.pc).srcA s.c (withFree s.mem (free k).1) s.regs = i ∧
     (prog.at s.pc).srcB ((prog.at s.pc).srcA s.c (withFree s.mem (free k).1) s.regs) s.c

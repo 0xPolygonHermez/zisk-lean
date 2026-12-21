@@ -135,6 +135,10 @@ structure Instr.Valid (ins : Instr) : Prop where
     ins.storeMem = false ∧ ins.storeInd = false ∧ 1 ≤ ins.storeOffset ∧ ins.storeOffset ≤ 39
   /-- Whether the operation is 32-bits. -/
   m32 : ins.m32 = true → ins.external = true ∧ ins.op ∈ m32Ops
+  /-- The first jump offset is below `2³²` in size. -/
+  jmp1 : ins.jmp1.natAbs < 2 ^ 32
+  /-- The second jump offset is below `2³²` in size. -/
+  jmp2 : ins.jmp2.natAbs < 2 ^ 32
 
 /-- A row of a program's data. -/
 structure DataRow where
@@ -199,22 +203,26 @@ def Instr.fallback : Instr :=
   ⟨OP_HALT, false, false, false, 0, false, false, 0, false, 0, 0, 0, false, false, 0, false, 0, 8,
     false, false, false, false, false⟩
 
-/-- The instruction at `pc`: the program's there, or the fallback. -/
-def Program.at {p : ℕ} (prog : Program) (pc : ZMod p) : Instr :=
-  match (List.range prog.size).find? (fun r => decide ((prog.addr r : ZMod p) = pc)) with
+/-- The instruction at `pc`: the program's there, or the fallback. The machine looks `pc` up as
+an integer; the lookup is the same for any type the addresses map into, such as the field elements
+the AIRs hold. -/
+def Program.at {R : Type*} [NatCast R] [DecidableEq R] (prog : Program) (pc : R) : Instr :=
+  match (List.range prog.size).find? (fun r => decide ((prog.addr r : R) = pc)) with
   | some r => prog.instr r
   | none => Instr.fallback
 
 /-- A valid program: one the machine can run. -/
-structure Program.Valid (prog : Program) (p : ℕ) : Prop where
+structure Program.Valid (prog : Program) : Prop where
   /-- The program has at least one instruction. -/
   size : 0 < prog.size
-  /-- No two instructions share an address, even in the field. -/
-  addr : ∀ r < prog.size, ∀ s < prog.size, (prog.addr r : ZMod p) = prog.addr s → r = s
+  /-- No two instructions share an address. -/
+  addr : ∀ r < prog.size, ∀ s < prog.size, prog.addr r = prog.addr s → r = s
+  /-- Every instruction is at an address below `2³²`. -/
+  addrs : ∀ r < prog.size, prog.addr r < 2 ^ 32
   /-- Every instruction of the program is valid. -/
   instr : ∀ r < prog.size, (prog.instr r).Valid
   /-- The first instruction makes no memory access. -/
-  boot : (prog.at (BOOT_ADDR : ZMod p)).accessesMemory = false
+  boot : (prog.at (BOOT_ADDR : ℤ)).accessesMemory = false
   /-- The instructions and the data rows fit in the ROM. -/
   rows : prog.size + prog.data.length ≤ MAX_PROGRAM_ROWS
   /-- Every data row is valid. -/
@@ -226,16 +234,16 @@ structure Program.Valid (prog : Program) (p : ℕ) : Prop where
   storePc : ∀ r < prog.size, (prog.instr r).storePc = true → prog.addr r < 2 ^ 32 ∧
     0 ≤ (prog.addr r : ℤ) + (prog.instr r).jmp2 ∧ (prog.addr r : ℤ) + (prog.instr r).jmp2 < 2 ^ 32
 
-variable {p : ℕ}
+variable {R : Type*} [NatCast R] [DecidableEq R]
 
-/-- When no two instructions share an address, the instruction at the address of instruction `r`
-is instruction `r`. -/
+/-- When no two instructions share an address in `R`, the instruction at the address of
+instruction `r` is instruction `r`. -/
 lemma Program.at_eq (prog : Program)
-    (haddr : ∀ r < prog.size, ∀ s < prog.size, (prog.addr r : ZMod p) = prog.addr s → r = s)
-    {r : ℕ} (hr : r < prog.size) {pc : ZMod p} (h : (prog.addr r : ZMod p) = pc) :
+    (haddr : ∀ r < prog.size, ∀ s < prog.size, (prog.addr r : R) = prog.addr s → r = s)
+    {r : ℕ} (hr : r < prog.size) {pc : R} (h : (prog.addr r : R) = pc) :
     prog.at pc = prog.instr r := by
   unfold Program.at
-  cases hfind : (List.range prog.size).find? (fun r => decide ((prog.addr r : ZMod p) = pc)) with
+  cases hfind : (List.range prog.size).find? (fun r => decide ((prog.addr r : R) = pc)) with
   | none =>
     rw [List.find?_eq_none] at hfind
     exact absurd (decide_eq_true h) (hfind r (List.mem_range.2 hr))
@@ -246,10 +254,35 @@ lemma Program.at_eq (prog : Program)
     simp only
     rw [haddr s hmem r hr (hs.trans h.symm)]
 
+/-- The instruction at `pc` is that of an instruction at `pc`, or the fallback where none is. -/
+lemma Program.at_cases' (prog : Program) (pc : R) :
+    (∃ r < prog.size, (prog.addr r : R) = pc ∧ prog.at pc = prog.instr r) ∨
+      ((∀ r < prog.size, (prog.addr r : R) ≠ pc) ∧ prog.at pc = Instr.fallback) := by
+  unfold Program.at
+  split
+  · rename_i r hr
+    exact .inl ⟨r, List.mem_range.1 (List.mem_of_find?_eq_some hr),
+      by simpa using List.find?_some hr, rfl⟩
+  · rename_i hn
+    refine .inr ⟨fun r hr e => ?_, rfl⟩
+    rw [List.find?_eq_none] at hn
+    exact hn r (List.mem_range.2 hr) (by simpa using e)
+
+/-- The instruction at `pc` is the program's or the fallback, as the program's are valid and the
+fallback jumps by 0, its jumps are below `2³²` in size. -/
+lemma Program.at_jmp (prog : Program) (hins : ∀ r < prog.size, (prog.instr r).Valid) (pc : R) :
+    (prog.at pc).jmp1.natAbs < 2 ^ 32 ∧ (prog.at pc).jmp2.natAbs < 2 ^ 32 := by
+  unfold Program.at
+  split
+  · rename_i r hr
+    have := hins r (List.mem_range.1 (List.mem_of_find?_eq_some hr))
+    exact ⟨this.jmp1, this.jmp2⟩
+  · simp [Instr.fallback]
+
 /-- Where the instruction does not halt, it is the program's: `pc` is the address of one, as the
 fallback halts. -/
-lemma Program.addr_of_halts_false (prog : Program) {pc : ZMod p}
-    (h : (prog.at pc).halts = false) : ∃ r < prog.size, (prog.addr r : ZMod p) = pc := by
+lemma Program.addr_of_halts_false (prog : Program) {pc : R}
+    (h : (prog.at pc).halts = false) : ∃ r < prog.size, (prog.addr r : R) = pc := by
   unfold Program.at at h
   split at h
   · rename_i r hr

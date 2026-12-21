@@ -63,32 +63,20 @@ structure Translates (P : RvProgram) (prog : Program) : Prop where
 
 /-- Where a RISC-V jump fails, at an address `4k + 2` or at `TRAP_ADDR`, the transpilation of `P`
 has no instruction: ZisK's machine runs the fallback, a `HALT`. -/
-lemma Translates.halts_at {p : ℕ} {P : RvProgram} {prog : Program} (htr : Translates P prog)
-    (haddr : ∀ r < prog.size, prog.addr r < p) {a : ℕ} (ha : a < p)
-    (h : a % 4 = 2 ∨ a = TRAP_ADDR.toNat) : (prog.at (a : ZMod p)).halts = true := by
+lemma Translates.halts_at {P : RvProgram} {prog : Program} (htr : Translates P prog) {a : ℕ}
+    (h : a % 4 = 2 ∨ a = TRAP_ADDR.toNat) : (prog.at (a : ℤ)).halts = true := by
   by_contra hh
   obtain ⟨r, hr, he⟩ := prog.addr_of_halts_false (Bool.eq_false_iff.2 hh)
-  have hp : NeZero p := ⟨by omega⟩
-  have e : prog.addr r = a := by
-    have := congrArg ZMod.val he
-    rwa [ZMod.val_natCast, ZMod.val_natCast, Nat.mod_eq_of_lt (haddr r hr),
-      Nat.mod_eq_of_lt ha] at this
+  have e : prog.addr r = a := by exact_mod_cast he
   have := htr.holes r hr
   rw [e] at this
   omega
 
-/-- The BIOS's addresses are below `2³⁶`. -/
-lemma bios_addr_lt {entry : ℕ} {e : ℕ × Instr} (he : e ∈ bios entry) : e.1 < 2 ^ 36 := by
-  simp only [bios, List.mem_cons, List.not_mem_nil, or_false] at he
-  rcases he with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl <;>
-  simp [BOOT_ADDR, END_PC_ADDR, ENTRY_EXIT_JMP_ADDR, BIOS_RETURN_ADDR, ECALL_HANDLER_ADDR]
-
-/-- The transpilation of `P` holds the BIOS, on ZisK's machine over `ZMod p`. -/
-lemma Translates.hasBios {p : ℕ} {P : RvProgram} {prog : Program} (htr : Translates P prog)
-    (hp : 2 ^ 36 < p) (haddr : ∀ r < prog.size, prog.addr r < p) : prog.HasBios p P.entry := by
+/-- The transpilation of `P` holds the BIOS. -/
+lemma Translates.hasBios {P : RvProgram} {prog : Program} (htr : Translates P prog) :
+    prog.HasBios P.entry := by
   intro e he
-  rw [prog.at_natCast haddr (by have := bios_addr_lt he; omega)]
+  rw [prog.at_natCast_int]
   exact htr.bios e he
 
 end Zisk.RiscV

@@ -183,7 +183,7 @@ lemma decodePoint_pointMsg {R : ℕ} {pt : ℕ × (ZMod p × ZMod p)} (hR : R < 
   simp [decodePoint, pointMsg, regPoint, val_natCast_of_lt hR, val_natCast_of_lt hs]
 
 section
-variable {N M : ℕ} {hN : 0 < N} {hM : 0 < M} {prog : Program} {hprog : prog.Valid p}
+variable {N M : ℕ} {hN : 0 < N} {hM : 0 < M} {prog : Program} {hprog : prog.Valid}
   {publics : ℕ → ZMod p} {w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p)}
 
 /-- **The registers' points, as messages.** The global terms' initial points and every link's own
@@ -193,7 +193,7 @@ lemma ziskSystem_pointPerm
     (accepts :
       (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment)
     {m : ℕ} {I : ℕ → Instance (ZMod p)} (hm : 0 < m)
-    (hperm : (w.instances (mainIndex N M hN hM prog hprog)).Perm ((List.range m).map I))
+    (hperm : (w.instances (mainIndex (p := p) N M hN hM prog hprog)).Perm ((List.range m).map I))
     (hlast : ∀ s < m, (I s).airval 0 = if s + 1 = m then 1 else 0) :
     ((List.range 39).map (fun r => pointMsg (r + 1) (0, (0, 0))) ++
         (allLinks N m I).map fun x : ℕ × Link (ZMod p × ZMod p) => pointMsg x.1 x.2.pull).Perm
@@ -249,7 +249,7 @@ theorem ziskSystem_regs (hp : 2 ^ 40 < p)
     (accepts :
       (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment)
     {m : ℕ} {I : ℕ → Instance (ZMod p)} (hm : 0 < m)
-    (hperm : (w.instances (mainIndex N M hN hM prog hprog)).Perm ((List.range m).map I))
+    (hperm : (w.instances (mainIndex (p := p) N M hN hM prog hprog)).Perm ((List.range m).map I))
     (hspec : ∀ s < m, MainSpec N prog publics (I s))
     (hinit : ∀ s < m, ((I s).airval 125).val = s * N)
     (hlast : ∀ s < m, (I s).airval 0 = if s + 1 = m then 1 else 0)

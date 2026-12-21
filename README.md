@@ -27,11 +27,11 @@ Everything builds up to one theorem:
 ```lean
 theorem riscv_run_of_translates [Fact (2 ^ 36 < p)] (P : RvProgram) (prog : Program)
     (htr : Translates P prog) (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (hN_max : N ≤ MAX_STEPS)
-    (hpM : M * 2 ^ 39 + 2 ^ 40 < p) (hprog : prog.Valid p) (publics : ℕ → ZMod p)
+    (hpM : M * 2 ^ 39 + 2 ^ 40 < p) (hprog : prog.Valid) (publics : ℕ → ZMod p)
     (w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p))
     (accepts :
       (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment)
-    (hregions : ∀ input free, InRegionsUntil (p := p) prog input free MAX_STEPS) :
+    (hregions : ∀ input free, InRegionsUntil prog input free MAX_STEPS) :
     ∃ input : ℕ → ℕ, (∀ a, input a < 256) ∧
       ∃ (free : ℕ → BitVec 64) (pick : (n : ℕ) → 0 < n → Fin n) (s0 : RvState) (n : ℕ),
         IsStart (BitVec.ofNat 64 P.entry) RA0 (P.mem0 input) s0 ∧

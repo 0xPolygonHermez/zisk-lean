@@ -39,11 +39,11 @@ def segEndMsg (b : ZMod p × ZMod p × ZMod p × ZMod p) : Array (ZMod p) :=
 
 /-- What a Main instance of an accepted proof establishes: its spec and its constraints, with the
 proof's public inputs. -/
-lemma ziskSystem_main (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program) (hprog : prog.Valid p)
+lemma ziskSystem_main (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program) (hprog : prog.Valid)
     (publics : ℕ → ZMod p)
     (w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p))
     (accepts : (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment)
-    {inst : Instance (ZMod p)} (hinst : inst ∈ w.instances (mainIndex N M hN hM prog hprog)) :
+    {inst : Instance (ZMod p)} (hinst : inst ∈ w.instances (mainIndex (p := p) N M hN hM prog hprog)) :
     MainSpec N prog publics inst ∧ (mainAir N).ConstraintsHold publics inst :=
   ⟨ziskSystem_main_spec accepts inst hinst, accepts.1 _ inst hinst⟩
 
@@ -52,28 +52,28 @@ lemma ziskSystem_main (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program) (hp
 before ended; only the last one, `n - 1`, is the last, and ends at `END_PC_ADDR` with `c = 0`; and
 segment `k` starts at step `k · N`. -/
 theorem ziskSystem_segments (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
-    (hprog : prog.Valid p) (hN_max : N ≤ MAX_STEPS) (publics : ℕ → ZMod p)
+    (hprog : prog.Valid) (hN_max : N ≤ MAX_STEPS) (publics : ℕ → ZMod p)
     (w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p))
     (accepts :
       (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment) :
     ∃ n, 0 < n ∧
-      (∀ inst ∈ w.instances (mainIndex N M hN hM prog hprog), (inst.airval 1).val < n) ∧
-      (∀ k < n, ∃ inst ∈ w.instances (mainIndex N M hN hM prog hprog), (inst.airval 1).val = k) ∧
-      (∀ k, (w.instances (mainIndex N M hN hM prog hprog)).countP (fun inst => (inst.airval 1).val = k)
+      (∀ inst ∈ w.instances (mainIndex (p := p) N M hN hM prog hprog), (inst.airval 1).val < n) ∧
+      (∀ k < n, ∃ inst ∈ w.instances (mainIndex (p := p) N M hN hM prog hprog), (inst.airval 1).val = k) ∧
+      (∀ k, (w.instances (mainIndex (p := p) N M hN hM prog hprog)).countP (fun inst => (inst.airval 1).val = k)
         ≤ 1) ∧
-      (∀ inst ∈ w.instances (mainIndex N M hN hM prog hprog), (inst.airval 1).val = 0 →
+      (∀ inst ∈ w.instances (mainIndex (p := p) N M hN hM prog hprog), (inst.airval 1).val = 0 →
         inst.airval 2 = (BOOT_ADDR : ZMod p) ∧ inst.airval 3 = 0 ∧ inst.airval 4 = 0) ∧
-      (∀ i ∈ w.instances (mainIndex N M hN hM prog hprog), ∀ j ∈ w.instances (mainIndex N M hN hM prog hprog),
+      (∀ i ∈ w.instances (mainIndex (p := p) N M hN hM prog hprog), ∀ j ∈ w.instances (mainIndex (p := p) N M hN hM prog hprog),
         (j.airval 1).val = (i.airval 1).val + 1 →
         j.airval 2 = i.airval 5 ∧ j.airval 3 = i.airval 6 ∧ j.airval 4 = i.airval 7) ∧
-      (∀ inst ∈ w.instances (mainIndex N M hN hM prog hprog),
+      (∀ inst ∈ w.instances (mainIndex (p := p) N M hN hM prog hprog),
         inst.airval 0 = 1 ↔ (inst.airval 1).val + 1 = n) ∧
-      (∀ inst ∈ w.instances (mainIndex N M hN hM prog hprog), inst.airval 0 = 1 →
+      (∀ inst ∈ w.instances (mainIndex (p := p) N M hN hM prog hprog), inst.airval 0 = 1 →
         inst.airval 5 = (END_PC_ADDR : ZMod p) ∧ inst.airval 6 = 0 ∧ inst.airval 7 = 0) ∧
-      (∀ inst ∈ w.instances (mainIndex N M hN hM prog hprog),
+      (∀ inst ∈ w.instances (mainIndex (p := p) N M hN hM prog hprog),
         (inst.airval 125).val = (inst.airval 1).val * N) := by
   have hp := (Fact.out : 2 ^ 36 < p)
-  set L := w.instances (mainIndex N M hN hM prog hprog) with hL
+  set L := w.instances (mainIndex (p := p) N M hN hM prog hprog) with hL
   -- every Main instance: its segment number is in range, and its last flag a boolean
   have hseg : ∀ inst ∈ L, (inst.airval 1).val < MAX_STEPS / N := by
     intro inst hinst
@@ -91,7 +91,7 @@ theorem ziskSystem_segments (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Progra
   have one_ne := one_ne_neg_one (p := p) (by omega)
   -- by the ledgers, the global start and every segment's end are pushed on the continuation bus,
   -- and the global end and every segment's start are pulled
-  have hother : ∀ j, j ≠ mainIndex N M hN hM prog hprog → ∀ inst,
+  have hother : ∀ j, j ≠ mainIndex (p := p) N M hN hM prog hprog → ∀ inst,
       ((ziskSystem (p := p) N M hN hM prog hprog).formal j).ledgerPushes MAIN_CONTINUATION_BUS_ID
         publics inst = [] ∧
       ((ziskSystem (p := p) N M hN hM prog hprog).formal j).ledgerPulls MAIN_CONTINUATION_BUS_ID
@@ -113,7 +113,7 @@ theorem ziskSystem_segments (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Progra
         one_ne.symm,
         MAIN_CONTINUATION_BUS_ID, MEMORY_CONTINUATION_BUS_ID, OPERATION_BUS_ID]
     have hl : ((ziskSystem (p := p) N M hN hM prog hprog).formal
-        (mainIndex N M hN hM prog hprog)).ledgerPushes MAIN_CONTINUATION_BUS_ID publics =
+        (mainIndex (p := p) N M hN hM prog hprog)).ledgerPushes MAIN_CONTINUATION_BUS_ID publics =
         fun inst => [((pushEnd N).eval ((mainAir N).env publics inst) 0).msg] := by
       funext inst
       simp [FormalAir.ledgerPushes, (ziskSystem_formal_main N M hN hM prog hprog).1,
@@ -134,7 +134,7 @@ theorem ziskSystem_segments (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Progra
         Mem.memoryStart, InputData.inputStart, RomData.romDataStart, ROM_DATA_CONTINUATION_BUS_ID, publicOutputTerm, Main.regInit, MEMORY_BUS_ID, segEndMsg, System.globalEnv, one_ne,
         MAIN_CONTINUATION_BUS_ID, MEMORY_CONTINUATION_BUS_ID, OPERATION_BUS_ID]
     have hl : ((ziskSystem (p := p) N M hN hM prog hprog).formal
-        (mainIndex N M hN hM prog hprog)).ledgerPulls MAIN_CONTINUATION_BUS_ID publics =
+        (mainIndex (p := p) N M hN hM prog hprog)).ledgerPulls MAIN_CONTINUATION_BUS_ID publics =
         fun inst => [(pullStart.eval ((mainAir N).env publics inst) 0).msg] := by
       funext inst
       simp [FormalAir.ledgerPulls, (ziskSystem_formal_main N M hN hM prog hprog).1,
@@ -346,10 +346,10 @@ theorem segments_of_counts (base a0 : ℕ) (L : List (Instance (ZMod p)))
 /-- What a Mem instance of an accepted proof establishes: its range bounds, the bound on the step
 it hands on, and its constraints; `ziskSystem_mem_bounds` also gives its region. -/
 lemma ziskSystem_mem (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
-    (hprog : prog.Valid p) (publics : ℕ → ZMod p)
+    (hprog : prog.Valid) (publics : ℕ → ZMod p)
     (w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p))
     (accepts : (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment)
-    {inst : Instance (ZMod p)} (hinst : inst ∈ w.instances (memIndex N M hN hM prog hprog)) :
+    {inst : Instance (ZMod p)} (hinst : inst ∈ w.instances (memIndex (p := p) N M hN hM prog hprog)) :
     MemBounds M inst ∧ MemLastStep M inst ∧ (memAir M).ConstraintsHold publics inst :=
   ⟨(ziskSystem_mem_bounds accepts inst hinst).1, (ziskSystem_mem_bounds accepts inst hinst).2.2,
     accepts.1 _ inst hinst⟩
@@ -374,7 +374,7 @@ lemma length_flatMap_single {α β : Type} (l : List α) (f : α → β) :
 pushed, by the two global starts or by a segment of Mem or InputData that is not the last, as many
 times as a segment pulls it; and there are fewer than `p` segments. -/
 theorem ziskSystem_contCounts (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
-    (hprog : prog.Valid p)
+    (hprog : prog.Valid)
     (publics : ℕ → ZMod p) (w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p))
     (accepts :
       (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment) :
@@ -382,22 +382,22 @@ theorem ziskSystem_contCounts (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Prog
       (if contMsg BASE_ADDRESS 0 (1, (INTERNAL_BASE_ADDR : ZMod p), 0, 0, 0) = m then 1 else 0) +
         (if contMsg INPUT_BASE_ADDRESS 0 (1, (INPUT_INTERNAL_BASE_ADDR : ZMod p), 0, 0, 0) = m
           then 1 else 0) +
-        (w.instances (memIndex N M hN hM prog hprog)).countP (fun inst =>
+        (w.instances (memIndex (p := p) N M hN hM prog hprog)).countP (fun inst =>
           decide (inst.airval 2 = 1) = false ∧ contPush BASE_ADDRESS inst = m) +
-        (w.instances (inputDataIndex N M hN hM prog hprog)).countP (fun inst =>
+        (w.instances (inputDataIndex (p := p) N M hN hM prog hprog)).countP (fun inst =>
           decide (inst.airval 2 = 1) = false ∧ contPush INPUT_BASE_ADDRESS inst = m) =
-      (w.instances (memIndex N M hN hM prog hprog)).countP (fun inst =>
+      (w.instances (memIndex (p := p) N M hN hM prog hprog)).countP (fun inst =>
           contPull BASE_ADDRESS inst = m) +
-        (w.instances (inputDataIndex N M hN hM prog hprog)).countP (fun inst =>
+        (w.instances (inputDataIndex (p := p) N M hN hM prog hprog)).countP (fun inst =>
           contPull INPUT_BASE_ADDRESS inst = m)) ∧
-    (w.instances (memIndex N M hN hM prog hprog)).length +
-      (w.instances (inputDataIndex N M hN hM prog hprog)).length ≤ p - 1 := by
+    (w.instances (memIndex (p := p) N M hN hM prog hprog)).length +
+      (w.instances (inputDataIndex (p := p) N M hN hM prog hprog)).length ≤ p - 1 := by
   have hp := (Fact.out : 2 ^ 36 < p)
   have one_ne := one_ne_neg_one (p := p) (by omega)
-  have hd : memIndex N M hN hM prog hprog ≠ inputDataIndex N M hN hM prog hprog := by
+  have hd : memIndex (p := p) N M hN hM prog hprog ≠ inputDataIndex (p := p) N M hN hM prog hprog := by
     simp [memIndex, inputDataIndex]
   -- by the ledgers, only Mem and InputData push and pull on the bus
-  have hother : ∀ j, j ≠ memIndex N M hN hM prog hprog → j ≠ inputDataIndex N M hN hM prog hprog →
+  have hother : ∀ j, j ≠ memIndex (p := p) N M hN hM prog hprog → j ≠ inputDataIndex (p := p) N M hN hM prog hprog →
       ∀ inst,
       ((ziskSystem (p := p) N M hN hM prog hprog).formal j).ledgerPushes MEMORY_CONTINUATION_BUS_ID
         publics inst = [] ∧
@@ -421,7 +421,7 @@ theorem ziskSystem_contCounts (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Prog
       Mem.memoryStart, InputData.inputStart, RomData.romDataStart, ROM_DATA_CONTINUATION_BUS_ID, publicOutputTerm, Main.regInit, MEMORY_BUS_ID, one_ne, MAIN_CONTINUATION_BUS_ID,
       MEMORY_CONTINUATION_BUS_ID, OPERATION_BUS_ID]
   have hlm : ((ziskSystem (p := p) N M hN hM prog hprog).formal
-      (memIndex N M hN hM prog hprog)).ledgerPushes MEMORY_CONTINUATION_BUS_ID publics = fun inst =>
+      (memIndex (p := p) N M hN hM prog hprog)).ledgerPushes MEMORY_CONTINUATION_BUS_ID publics = fun inst =>
       if inst.airval 2 = 1 then [] else [contPush BASE_ADDRESS inst] := by
     funext inst
     by_cases h : inst.airval 2 = 1 <;>
@@ -429,7 +429,7 @@ theorem ziskSystem_contCounts (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Prog
         (ziskSystem_formal_mem N M hN hM prog hprog).2.1, Mem.pushes, h, mem_pushEnd_msg,
         MEMORY_BUS_ID, MEMORY_CONTINUATION_BUS_ID]
   have hli : ((ziskSystem (p := p) N M hN hM prog hprog).formal
-      (inputDataIndex N M hN hM prog hprog)).ledgerPushes MEMORY_CONTINUATION_BUS_ID publics =
+      (inputDataIndex (p := p) N M hN hM prog hprog)).ledgerPushes MEMORY_CONTINUATION_BUS_ID publics =
       fun inst => if inst.airval 2 = 1 then [] else [contPush INPUT_BASE_ADDRESS inst] := by
     funext inst
     by_cases h : inst.airval 2 = 1 <;>
@@ -437,13 +437,13 @@ theorem ziskSystem_contCounts (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Prog
         (ziskSystem_formal_inputData N M hN hM prog hprog).2.1, InputData.pushes, h,
         input_pushEnd_msg, MEMORY_BUS_ID, MEMORY_CONTINUATION_BUS_ID]
   have hpm : ((ziskSystem (p := p) N M hN hM prog hprog).formal
-      (memIndex N M hN hM prog hprog)).ledgerPulls MEMORY_CONTINUATION_BUS_ID publics =
+      (memIndex (p := p) N M hN hM prog hprog)).ledgerPulls MEMORY_CONTINUATION_BUS_ID publics =
       fun inst => [contPull BASE_ADDRESS inst] := by
     funext inst
     simp [FormalAir.ledgerPulls, (ziskSystem_formal_mem N M hN hM prog hprog).1,
       (ziskSystem_formal_mem N M hN hM prog hprog).2.2, Mem.pulls, mem_pullStart_msg]
   have hpi : ((ziskSystem (p := p) N M hN hM prog hprog).formal
-      (inputDataIndex N M hN hM prog hprog)).ledgerPulls MEMORY_CONTINUATION_BUS_ID publics =
+      (inputDataIndex (p := p) N M hN hM prog hprog)).ledgerPulls MEMORY_CONTINUATION_BUS_ID publics =
       fun inst => [contPull INPUT_BASE_ADDRESS inst] := by
     funext inst
     simp [FormalAir.ledgerPulls, (ziskSystem_formal_inputData N M hN hM prog hprog).1,
@@ -494,19 +494,19 @@ lemma base_ne_input : (BASE_ADDRESS : ZMod p) ≠ (INPUT_BASE_ADDRESS : ZMod p) 
 `0, …, n - 1`, one each; segment 0 is the first, and starts from the empty log, at the RAM's first
 word; and each other starts where the one before ended. -/
 theorem ziskSystem_memSegments (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
-    (hprog : prog.Valid p)
+    (hprog : prog.Valid)
     (publics : ℕ → ZMod p) (w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p))
     (accepts :
       (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment) :
     ∃ n, 0 < n ∧
-      (∀ inst ∈ w.instances (memIndex N M hN hM prog hprog), (inst.airval 0).val < n) ∧
-      (∀ k < n, ∃ inst ∈ w.instances (memIndex N M hN hM prog hprog), (inst.airval 0).val = k) ∧
-      (∀ k, (w.instances (memIndex N M hN hM prog hprog)).countP (fun inst => (inst.airval 0).val = k)
+      (∀ inst ∈ w.instances (memIndex (p := p) N M hN hM prog hprog), (inst.airval 0).val < n) ∧
+      (∀ k < n, ∃ inst ∈ w.instances (memIndex (p := p) N M hN hM prog hprog), (inst.airval 0).val = k) ∧
+      (∀ k, (w.instances (memIndex (p := p) N M hN hM prog hprog)).countP (fun inst => (inst.airval 0).val = k)
         ≤ 1) ∧
-      (∀ inst ∈ w.instances (memIndex N M hN hM prog hprog), (inst.airval 0).val = 0 →
+      (∀ inst ∈ w.instances (memIndex (p := p) N M hN hM prog hprog), (inst.airval 0).val = 0 →
         inst.airval 1 = 1 ∧ inst.airval 5 = (INTERNAL_BASE_ADDR : ZMod p) ∧ inst.airval 6 = 0 ∧
           inst.airval 3 = 0 ∧ inst.airval 4 = 0) ∧
-      (∀ i ∈ w.instances (memIndex N M hN hM prog hprog), ∀ j ∈ w.instances (memIndex N M hN hM prog hprog),
+      (∀ i ∈ w.instances (memIndex (p := p) N M hN hM prog hprog), ∀ j ∈ w.instances (memIndex (p := p) N M hN hM prog hprog),
         (j.airval 0).val = (i.airval 0).val + 1 →
         j.airval 1 = 0 ∧ j.airval 5 = i.airval 9 ∧ j.airval 6 = i.airval 10 ∧
           j.airval 3 = i.airval 7 ∧ j.airval 4 = i.airval 8) := by
@@ -517,9 +517,9 @@ theorem ziskSystem_memSegments (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Pro
   · -- a message of the RAM: none of the inputs'
     have hm' : m[0]! ≠ (INPUT_BASE_ADDRESS : ZMod p) := hm ▸ base_ne_input
     rw [countP_other_base _ _ _ (contPush INPUT_BASE_ADDRESS) (fun _ => rfl) hm',
-      show (w.instances (inputDataIndex N M hN hM prog hprog)).countP
+      show (w.instances (inputDataIndex (p := p) N M hN hM prog hprog)).countP
         (fun inst => contPull INPUT_BASE_ADDRESS inst = m) = 0 by
-          simpa using countP_other_base (w.instances (inputDataIndex N M hN hM prog hprog))
+          simpa using countP_other_base (w.instances (inputDataIndex (p := p) N M hN hM prog hprog))
             INPUT_BASE_ADDRESS (fun _ => True) (contPull INPUT_BASE_ADDRESS) (fun _ => rfl) hm'] at h
     have hne : contMsg INPUT_BASE_ADDRESS 0 (1, (INPUT_INTERNAL_BASE_ADDR : ZMod p), 0, 0, 0) ≠ m :=
       fun e => hm' (by rw [← e]; rfl)
@@ -527,9 +527,9 @@ theorem ziskSystem_memSegments (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Pro
     omega
   · -- a message of another region: none of the RAM's
     rw [countP_other_base _ _ _ (contPush BASE_ADDRESS) (fun _ => rfl) hm,
-      show (w.instances (memIndex N M hN hM prog hprog)).countP
+      show (w.instances (memIndex (p := p) N M hN hM prog hprog)).countP
         (fun inst => contPull BASE_ADDRESS inst = m) = 0 by
-          simpa using countP_other_base (w.instances (memIndex N M hN hM prog hprog))
+          simpa using countP_other_base (w.instances (memIndex (p := p) N M hN hM prog hprog))
             BASE_ADDRESS (fun _ => True) (contPull BASE_ADDRESS) (fun _ => rfl) hm]
     have hne : contMsg BASE_ADDRESS 0 (1, (INTERNAL_BASE_ADDR : ZMod p), 0, 0, 0) ≠ m :=
       fun e => hm (by rw [← e]; rfl)
@@ -539,20 +539,20 @@ theorem ziskSystem_memSegments (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Pro
 numbered `0, …, n - 1`, one each; segment 0 is the first, and starts at the inputs' first word,
 with value 0; and each other starts where the one before ended. -/
 theorem ziskSystem_inputSegments (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
-    (hprog : prog.Valid p)
+    (hprog : prog.Valid)
     (publics : ℕ → ZMod p) (w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p))
     (accepts :
       (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment) :
     ∃ n, 0 < n ∧
-      (∀ inst ∈ w.instances (inputDataIndex N M hN hM prog hprog), (inst.airval 0).val < n) ∧
-      (∀ k < n, ∃ inst ∈ w.instances (inputDataIndex N M hN hM prog hprog), (inst.airval 0).val = k) ∧
-      (∀ k, (w.instances (inputDataIndex N M hN hM prog hprog)).countP
+      (∀ inst ∈ w.instances (inputDataIndex (p := p) N M hN hM prog hprog), (inst.airval 0).val < n) ∧
+      (∀ k < n, ∃ inst ∈ w.instances (inputDataIndex (p := p) N M hN hM prog hprog), (inst.airval 0).val = k) ∧
+      (∀ k, (w.instances (inputDataIndex (p := p) N M hN hM prog hprog)).countP
         (fun inst => (inst.airval 0).val = k) ≤ 1) ∧
-      (∀ inst ∈ w.instances (inputDataIndex N M hN hM prog hprog), (inst.airval 0).val = 0 →
+      (∀ inst ∈ w.instances (inputDataIndex (p := p) N M hN hM prog hprog), (inst.airval 0).val = 0 →
         inst.airval 1 = 1 ∧ inst.airval 5 = (INPUT_INTERNAL_BASE_ADDR : ZMod p) ∧
           inst.airval 6 = 0 ∧ inst.airval 3 = 0 ∧ inst.airval 4 = 0) ∧
-      (∀ i ∈ w.instances (inputDataIndex N M hN hM prog hprog),
-        ∀ j ∈ w.instances (inputDataIndex N M hN hM prog hprog),
+      (∀ i ∈ w.instances (inputDataIndex (p := p) N M hN hM prog hprog),
+        ∀ j ∈ w.instances (inputDataIndex (p := p) N M hN hM prog hprog),
         (j.airval 0).val = (i.airval 0).val + 1 →
         j.airval 1 = 0 ∧ j.airval 5 = i.airval 9 ∧ j.airval 6 = i.airval 10 ∧
           j.airval 3 = i.airval 7 ∧ j.airval 4 = i.airval 8) := by
@@ -563,9 +563,9 @@ theorem ziskSystem_inputSegments (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : P
   · -- a message of the inputs: none of the RAM's
     have hm' : m[0]! ≠ (BASE_ADDRESS : ZMod p) := hm ▸ base_ne_input.symm
     rw [countP_other_base _ _ _ (contPush BASE_ADDRESS) (fun _ => rfl) hm',
-      show (w.instances (memIndex N M hN hM prog hprog)).countP
+      show (w.instances (memIndex (p := p) N M hN hM prog hprog)).countP
         (fun inst => contPull BASE_ADDRESS inst = m) = 0 by
-          simpa using countP_other_base (w.instances (memIndex N M hN hM prog hprog))
+          simpa using countP_other_base (w.instances (memIndex (p := p) N M hN hM prog hprog))
             BASE_ADDRESS (fun _ => True) (contPull BASE_ADDRESS) (fun _ => rfl) hm'] at h
     have hne : contMsg BASE_ADDRESS 0 (1, (INTERNAL_BASE_ADDR : ZMod p), 0, 0, 0) ≠ m :=
       fun e => hm' (by rw [← e]; rfl)
@@ -573,9 +573,9 @@ theorem ziskSystem_inputSegments (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : P
     omega
   · -- a message of another region: none of the inputs'
     rw [countP_other_base _ _ _ (contPush INPUT_BASE_ADDRESS) (fun _ => rfl) hm,
-      show (w.instances (inputDataIndex N M hN hM prog hprog)).countP
+      show (w.instances (inputDataIndex (p := p) N M hN hM prog hprog)).countP
         (fun inst => contPull INPUT_BASE_ADDRESS inst = m) = 0 by
-          simpa using countP_other_base (w.instances (inputDataIndex N M hN hM prog hprog))
+          simpa using countP_other_base (w.instances (inputDataIndex (p := p) N M hN hM prog hprog))
             INPUT_BASE_ADDRESS (fun _ => True) (contPull INPUT_BASE_ADDRESS) (fun _ => rfl) hm]
     have hne : contMsg INPUT_BASE_ADDRESS 0 (1, (INPUT_INTERNAL_BASE_ADDR : ZMod p), 0, 0, 0) ≠ m :=
       fun e => hm (by rw [← e]; rfl)
@@ -586,13 +586,13 @@ theorem ziskSystem_inputSegments (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : P
 region checks give, then in the order of the Mem segments no address repeats a step: Mem holds at
 most one access per address and step. -/
 lemma ziskSystem_memClock (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
-    (hprog : prog.Valid p)
+    (hprog : prog.Valid)
     (hpM : M * 2 ^ 39 + 2 ^ 40 < p) (publics : ℕ → ZMod p)
     (w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p))
     (accepts : (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment)
-    (haddr : ∀ inst ∈ w.instances (memIndex N M hN hM prog hprog), ∀ i < M, inst.witness 6 i = 1 →
+    (haddr : ∀ inst ∈ w.instances (memIndex (p := p) N M hN hM prog hprog), ∀ i < M, inst.witness 6 i = 1 →
       Mem.addrVal inst i < 2 ^ 32) :
-    ((w.instances (memIndex N M hN hM prog hprog)).flatMap (Mem.entries M)).Pairwise
+    ((w.instances (memIndex (p := p) N M hN hM prog hprog)).flatMap (Mem.entries M)).Pairwise
       DistinctSteps := by
   have hp : 2 ^ 40 < p := by omega
   obtain ⟨n, -, hlt, hex, huniq, h0, hlink⟩ :=
@@ -607,7 +607,7 @@ lemma ziskSystem_memClock (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
       simp only [List.length_map, List.length_range] at this
       omega
     simpa [hk, hn] using this
-  have hmem : ∀ k (hk : k < order.length), order[k] ∈ w.instances (memIndex N M hN hM prog hprog) :=
+  have hmem : ∀ k (hk : k < order.length), order[k] ∈ w.instances (memIndex (p := p) N M hN hM prog hprog) :=
     fun k hk => hperm.symm.subset (List.getElem_mem hk)
   -- segment by segment: the clock so far, and the next segment starts after its last access
   have key : ∀ k ≤ order.length,
@@ -682,15 +682,15 @@ accesses the log keeps (`Mem.keptAccesses`: all but reads past `2³⁹`), in tha
 from the start: sorted by address and step, each read returning the value of the access before it
 at its address, or 0. -/
 theorem ziskSystem_memLog (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
-    (hprog : prog.Valid p)
+    (hprog : prog.Valid)
     (hpM : M * 2 ^ 38 + 2 ^ 40 < p) (publics : ℕ → ZMod p)
     (w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p))
     (accepts : (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment)
-    (haddr : ∀ inst ∈ w.instances (memIndex N M hN hM prog hprog), ∀ i < M, inst.witness 6 i = 1 →
+    (haddr : ∀ inst ∈ w.instances (memIndex (p := p) N M hN hM prog hprog), ∀ i < M, inst.witness 6 i = 1 →
       Mem.addrVal inst i < 2 ^ 32)
-    (hwrite : ∀ inst ∈ w.instances (memIndex N M hN hM prog hprog), ∀ i < M, inst.witness 6 i = 1 →
+    (hwrite : ∀ inst ∈ w.instances (memIndex (p := p) N M hN hM prog hprog), ∀ i < M, inst.witness 6 i = 1 →
       inst.witness 5 i = 1 → Mem.stepVal inst i < 2 ^ 39) :
-    ∃ order : List (Instance (ZMod p)), (w.instances (memIndex N M hN hM prog hprog)).Perm order ∧
+    ∃ order : List (Instance (ZMod p)), (w.instances (memIndex (p := p) N M hN hM prog hprog)).Perm order ∧
       LogFrom (fun _ => (0, 0)) none (order.flatMap (Mem.keptAccesses M)) := by
   obtain ⟨n, -, hlt, hex, huniq, h0, hlink⟩ :=
     ziskSystem_memSegments N M hN hM prog hprog publics w accepts
@@ -705,7 +705,7 @@ theorem ziskSystem_memLog (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
       simp only [List.length_map, List.length_range] at this
       omega
     simpa [hk, hn] using this
-  have hmem : ∀ k (hk : k < order.length), order[k] ∈ w.instances (memIndex N M hN hM prog hprog) :=
+  have hmem : ∀ k (hk : k < order.length), order[k] ∈ w.instances (memIndex (p := p) N M hN hM prog hprog) :=
     fun k hk => hperm.symm.subset (List.getElem_mem hk)
   refine ⟨order, hperm, ?_⟩
   -- segment by segment: the log so far is from the start, and the next segment starts where it
@@ -786,19 +786,19 @@ lemma InputData.same_value {l : List (ℕ × (ZMod p × ZMod p))} (h : l.IsChain
 32-bit limbs; and two reads at the same address, other than the region's first word, the free
 input, return the same value: the input there. -/
 theorem ziskSystem_inputs (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
-    (hprog : prog.Valid p)
+    (hprog : prog.Valid)
     (hpM : M * 2 ^ 32 + 2 ^ 34 < p) (publics : ℕ → ZMod p)
     (w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p))
     (accepts :
       (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment) :
-    (∀ x ∈ (w.instances (inputDataIndex N M hN hM prog hprog)).flatMap (InputData.accesses M),
+    (∀ x ∈ (w.instances (inputDataIndex (p := p) N M hN hM prog hprog)).flatMap (InputData.accesses M),
       x.write = false ∧ INPUT_INTERNAL_BASE_ADDR ≤ x.addr ∧ x.addr ≤ INPUT_INTERNAL_END_ADDR ∧
         x.value.1.val < 2 ^ 32 ∧ x.value.2.val < 2 ^ 32) ∧
-    ∀ x ∈ (w.instances (inputDataIndex N M hN hM prog hprog)).flatMap (InputData.accesses M),
-      ∀ y ∈ (w.instances (inputDataIndex N M hN hM prog hprog)).flatMap (InputData.accesses M),
+    ∀ x ∈ (w.instances (inputDataIndex (p := p) N M hN hM prog hprog)).flatMap (InputData.accesses M),
+      ∀ y ∈ (w.instances (inputDataIndex (p := p) N M hN hM prog hprog)).flatMap (InputData.accesses M),
         x.addr = y.addr → x.addr ≠ INPUT_INTERNAL_BASE_ADDR → x.value = y.value := by
   have hp := (Fact.out : 2 ^ 36 < p)
-  set L := w.instances (inputDataIndex N M hN hM prog hprog) with hL
+  set L := w.instances (inputDataIndex (p := p) N M hN hM prog hprog) with hL
   have spec (inst : Instance (ZMod p)) (hinst : inst ∈ L) :
       InputBounds M inst ∧ InputRegion M inst ∧ (inputDataAir M).ConstraintsHold publics inst :=
     ⟨(ziskSystem_input_bounds accepts inst hinst).1, (ziskSystem_input_bounds accepts inst hinst).2,
@@ -899,30 +899,30 @@ def romDataMsg (k : ℕ) (b : ZMod p × ZMod p × ZMod p × ZMod p) : Array (ZMo
 `0, …, n - 1`, one each; segment 0 is the first; and each other starts where the one before ended,
 its address and value. -/
 theorem ziskSystem_romDataSegments (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
-    (hprog : prog.Valid p)
+    (hprog : prog.Valid)
     (publics : ℕ → ZMod p) (w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p))
     (accepts :
       (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment) :
     ∃ n, 0 < n ∧
-      (∀ inst ∈ w.instances (romDataIndex N M hN hM prog hprog), (inst.airval 0).val < n) ∧
-      (∀ k < n, ∃ inst ∈ w.instances (romDataIndex N M hN hM prog hprog), (inst.airval 0).val = k) ∧
-      (∀ k, (w.instances (romDataIndex N M hN hM prog hprog)).countP
+      (∀ inst ∈ w.instances (romDataIndex (p := p) N M hN hM prog hprog), (inst.airval 0).val < n) ∧
+      (∀ k < n, ∃ inst ∈ w.instances (romDataIndex (p := p) N M hN hM prog hprog), (inst.airval 0).val = k) ∧
+      (∀ k, (w.instances (romDataIndex (p := p) N M hN hM prog hprog)).countP
         (fun inst => (inst.airval 0).val = k) ≤ 1) ∧
-      (∀ inst ∈ w.instances (romDataIndex N M hN hM prog hprog), (inst.airval 0).val = 0 →
+      (∀ inst ∈ w.instances (romDataIndex (p := p) N M hN hM prog hprog), (inst.airval 0).val = 0 →
         inst.airval 1 = 1) ∧
-      (∀ i ∈ w.instances (romDataIndex N M hN hM prog hprog),
-        ∀ j ∈ w.instances (romDataIndex N M hN hM prog hprog),
+      (∀ i ∈ w.instances (romDataIndex (p := p) N M hN hM prog hprog),
+        ∀ j ∈ w.instances (romDataIndex (p := p) N M hN hM prog hprog),
         (j.airval 0).val = (i.airval 0).val + 1 →
         j.airval 5 = i.airval 8 ∧ j.airval 3 = i.airval 6 ∧ j.airval 4 = i.airval 7) := by
   have hp := (Fact.out : 2 ^ 36 < p)
-  set L := w.instances (romDataIndex N M hN hM prog hprog) with hL
+  set L := w.instances (romDataIndex (p := p) N M hN hM prog hprog) with hL
   have one_ne := one_ne_neg_one (p := p) (by omega)
   have hseg : ∀ inst ∈ L, (inst.airval 0).val ≤ p - 1 := by
     intro inst _
     have := ZMod.val_lt (inst.airval 0)
     omega
   -- by the ledgers, only RomData pushes and pulls on its continuation bus
-  have hother : ∀ j, j ≠ romDataIndex N M hN hM prog hprog → ∀ inst,
+  have hother : ∀ j, j ≠ romDataIndex (p := p) N M hN hM prog hprog → ∀ inst,
       ((ziskSystem (p := p) N M hN hM prog hprog).formal j).ledgerPushes ROM_DATA_CONTINUATION_BUS_ID
         publics inst = [] ∧
       ((ziskSystem (p := p) N M hN hM prog hprog).formal j).ledgerPulls ROM_DATA_CONTINUATION_BUS_ID
@@ -957,7 +957,7 @@ theorem ziskSystem_romDataSegments (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog :
     simp [BusTerm.eval, RomData.pushEnd, romDataMsg, RomData.segmentId, RomData.segmentLastAddr,
       RomData.segmentLastValue]
   have hl1 : ((ziskSystem (p := p) N M hN hM prog hprog).formal
-      (romDataIndex N M hN hM prog hprog)).ledgerPushes ROM_DATA_CONTINUATION_BUS_ID publics =
+      (romDataIndex (p := p) N M hN hM prog hprog)).ledgerPushes ROM_DATA_CONTINUATION_BUS_ID publics =
       fun inst => if inst.airval 2 = 1 then [] else
         [romDataMsg ((inst.airval 0).val + 1) (0, inst.airval 8, inst.airval 6, inst.airval 7)] := by
     funext inst
@@ -966,7 +966,7 @@ theorem ziskSystem_romDataSegments (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog :
         (ziskSystem_formal_romData N M hN hM prog hprog).2.1, RomData.pushes, h, hpush,
         MEMORY_BUS_ID, ROM_DATA_CONTINUATION_BUS_ID]
   have hl2 : ((ziskSystem (p := p) N M hN hM prog hprog).formal
-      (romDataIndex N M hN hM prog hprog)).ledgerPulls ROM_DATA_CONTINUATION_BUS_ID publics =
+      (romDataIndex (p := p) N M hN hM prog hprog)).ledgerPulls ROM_DATA_CONTINUATION_BUS_ID publics =
       fun inst =>
         [romDataMsg (inst.airval 0).val (inst.airval 1, inst.airval 5, inst.airval 3, inst.airval 4)] := by
     funext inst
@@ -1030,14 +1030,14 @@ theorem ziskSystem_romDataSegments (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog :
 initialization: a row of some RomData instance at `MEMORY_INIT_STEP`, with `addr_change = 1` and
 `sel = 1`, and the same address and value. -/
 theorem ziskSystem_romData (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
-    (hprog : prog.Valid p)
+    (hprog : prog.Valid)
     (publics : ℕ → ZMod p) (w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p))
     (accepts :
       (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment) :
-    ∀ inst ∈ w.instances (romDataIndex N M hN hM prog hprog), ∀ i < M,
-      ∃ inst' ∈ w.instances (romDataIndex N M hN hM prog hprog), ∃ j < M,
+    ∀ inst ∈ w.instances (romDataIndex (p := p) N M hN hM prog hprog), ∀ i < M,
+      ∃ inst' ∈ w.instances (romDataIndex (p := p) N M hN hM prog hprog), ∃ j < M,
         RomData.IsInit inst' j ∧ RomData.entry inst' j = RomData.entry inst i := by
-  set L := w.instances (romDataIndex N M hN hM prog hprog) with hL
+  set L := w.instances (romDataIndex (p := p) N M hN hM prog hprog) with hL
   obtain ⟨n, -, hlt, hex, huniq, h0, hlink⟩ :=
     ziskSystem_romDataSegments N M hN hM prog hprog publics w accepts
   obtain ⟨order, hperm, hmap⟩ :=

@@ -18,6 +18,11 @@ lemma natCast_inj {m n : ℕ} (hm : m < p) (hn : n < p) (h : (m : ZMod p) = n) :
   rw [ZMod.natCast_eq_natCast_iff', Nat.mod_eq_of_lt hm, Nat.mod_eq_of_lt hn] at h
   exact h
 
+/-- Two integers less than `p` apart are determined by their images in `ZMod p`. -/
+lemma intCast_inj_of_abs_lt {x y : ℤ} (h : |x - y| < p) (e : (x : ZMod p) = y) : x = y := by
+  have hd : (p : ℤ) ∣ x - y := (ZMod.intCast_eq_intCast_iff_dvd_sub y x p).1 e.symm
+  exact sub_eq_zero.1 (Int.eq_zero_of_abs_lt_dvd hd h)
+
 /-- The value of a natural number below `p`. -/
 lemma val_natCast_of_lt {n : ℕ} (h : n < p) : (n : ZMod p).val = n := by
   rw [ZMod.val_natCast, Nat.mod_eq_of_lt h]

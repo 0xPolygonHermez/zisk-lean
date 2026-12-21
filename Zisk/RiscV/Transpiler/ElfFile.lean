@@ -581,9 +581,9 @@ theorem elf2rom_ok {f : List (Fin 256)} {prog : Program} (h : elf2rom f = .ok pr
       exact ⟨_, hE, hwf, hfit, (Except.ok.inj h).symm⟩
 
 /-- The program of an ELF file ZisK's transpiler accepts is valid. -/
-theorem elf2rom_valid {p : ℕ} [Fact p.Prime] (hp : 2 ^ 32 < p) {f : List (Fin 256)}
-    {prog : Program} (h : elf2rom f = .ok prog) : prog.Valid p := by
+theorem elf2rom_valid {f : List (Fin 256)} {prog : Program} (h : elf2rom f = .ok prog) :
+    prog.Valid := by
   obtain ⟨E, -, hE, hfit, rfl⟩ := elf2rom_ok h
-  exact transpileElf_valid hp hE hfit
+  exact transpileElf_valid hE hfit
 
 end Zisk.RiscV

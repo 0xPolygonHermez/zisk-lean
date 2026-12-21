@@ -301,9 +301,9 @@ whether we checked ZisK's side against its source, and where (paths in ZisK's re
   both sides. Within the ROM region, a precondition: the program jumps only to its code.
 - **In the Lean**: `Breaks` assumes away running a word that is not the program's code
   (`RvProgram.code`), but returning to the BIOS. ZisK's machine cuts a computed jump's target to
-  its low 32 bits (`nextPc`), and adds `jalr`'s offset in the field. A `jalr` to `2³² + a`, for an
+  its low 32 bits (`nextPc`), and adds `jalr`'s offset as integers. A `jalr` to `2³² + a`, for an
   address `a` of the program, would run `a` on ZisK's machine but fault on RISC-V, and one below 0
-  would land at `p` minus a little rather than near `2⁶⁴`. Neither has an accepted proof, and this
+  would land at a negative address rather than near `2⁶⁴`. Neither has an accepted proof, and this
   takes no precondition: both are failures of ZisK's machine (`State.Fails`), which no step of the
   run `ziskSystem_run` gives makes (`NoFail`). A computed jump from a result of `2³²` or more fails,
   as Main's constraint `set_pc * c[1] = 0` forbids it; and a step where the program has no

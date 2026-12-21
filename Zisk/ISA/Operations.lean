@@ -389,6 +389,32 @@ lemma opResult_of_w {op a b : ℕ} (h : op ∈ wBaseOps) :
   by_cases hc : op ∈ cmpOps <;>
     simp only [opFlag, h4, hd, hc, false_or, wBase_add, e, h3, true_and, ite_true, ite_false]
 
+/-- A comparison gives 0 or 1, at any width. -/
+lemma aluResult_cmp_le_one {w op a b : ℕ} (h : op ∈ cmpOps) : aluResult w op a b ≤ 1 := by
+  simp only [cmpOps, List.mem_cons, List.not_mem_nil, or_false] at h
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp (config := {decide := true}) only [aluResult, ↓reduceIte] <;> split_ifs <;> omega
+
+/-- The flag an operation returns is 0 or 1. -/
+lemma opFlag_le_one (op a b : ℕ) : opFlag op a b ≤ 1 := by
+  by_cases ha : op ∈ aluOps
+  · rw [(opResult_of_alu (a := a) (b := b) ha).2]
+    split_ifs with hc
+    · exact aluResult_cmp_le_one hc
+    · omega
+  by_cases hw : op ∈ wOps
+  · obtain ⟨o, ho, rfl⟩ := List.mem_map.1 (wOps_eq_map ▸ hw)
+    rw [(opResult_of_w (a := a) (b := b) ho).2]
+    split_ifs with hc
+    · simp only [wResult, hc, ite_true]
+      exact aluResult_cmp_le_one hc
+    · omega
+  by_cases hd : op ∈ divOps
+  · rw [(opResult_of_div (a := a) (b := b) hd).2]
+    unfold divFlag; split_ifs <;> omega
+  have hc : op ∉ cmpOps := fun h => ha ((by decide : ∀ x ∈ cmpOps, x ∈ aluOps) op h)
+  simp [opFlag, hc, hw, hd]
+
 /-- The 64-bit comparisons, additions and bitwise operations are supported. -/
 lemma mem_supportedOps_of_alu {op : ℕ} (h : op ∈ aluOps) : op ∈ supportedOps := by
   simp [supportedOps, h]

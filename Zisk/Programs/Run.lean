@@ -6,11 +6,11 @@ import Zisk.Correct
 /-!
 # Running a Program
 
-Tools to prove what a concrete program outputs. The machine's program counter is a field element,
-so its run does not compute for a generic `p`. Over the naturals it does: `stepNat` is the same
+Tools to prove what a concrete program outputs. The machine's memory and registers are functions,
+so its run is not something `decide` can evaluate. Over the naturals it is: `stepNat` is the same
 step on an `NState`, whose memory is the list of the words written to it, at their byte addresses,
-latest first, and whose registers the list of the values written to them; and while
-the program counters stay below `2³²` the run is the natural one, cast into the field (`run_eq`).
+latest first, and whose registers the list of the values written to them; and while the program
+counters stay non-negative (`InRange`) the run is the natural one (`run_eqFrom`).
 So what a program does can be checked by `decide`, and `outputs_of_run` turns that into what every
 accepted proof of it shows: its public outputs.
 
@@ -44,16 +44,13 @@ def Program.atNat (prog : Program) (pc : ℕ) : Instr :=
   | some r => prog.instr r
   | none => Instr.fallback
 
-/-- With addresses below `p`, the instruction at `pc` is the one at the natural number `pc`. -/
-lemma Program.at_natCast (prog : Program) (haddr : ∀ r < prog.size, prog.addr r < p)
-    {pc : ℕ} (hpc : pc < p) : prog.at (pc : ZMod p) = prog.atNat pc := by
-  have h : (List.range prog.size).find? (fun r => decide ((prog.addr r : ZMod p) = pc)) =
+/-- The instruction at a natural number, as an integer, is the one at that natural number. -/
+lemma Program.at_natCast_int (prog : Program) (pc : ℕ) : prog.at (pc : ℤ) = prog.atNat pc := by
+  have h : (List.range prog.size).find? (fun r => decide ((prog.addr r : ℤ) = pc)) =
       (List.range prog.size).find? (fun r => decide (prog.addr r = pc)) := by
     apply List.find?_congr
-    intro r hr
-    have := haddr r (List.mem_range.1 hr)
-    simp only [decide_eq_decide]
-    exact ⟨natCast_inj this hpc, congrArg _⟩
+    intro r _
+    simp only [Nat.cast_inj]
   unfold Program.at Program.atNat
   rw [h]
   rfl
@@ -157,11 +154,10 @@ lemma Program.memGet_dataWrites (prog : Program) : memGet prog.dataWrites = prog
 register 0. -/
 def boot (prog : Program) : NState := ⟨BOOT_ADDR, 0, prog.dataWrites, []⟩
 
-/-- The run over the naturals stays in range for its first `n` steps: its program counters are
-below `2³²`, and the next one is never negative. -/
+/-- The run over the naturals stays in range for its first `n` steps: the program counter after
+each is never negative. -/
 def InRange (prog : Program) (n : ℕ) : Prop :=
-  ∀ k ≤ n, ((stepNat prog)^[k] (boot prog)).pc < 2 ^ 32 ∧
-    0 ≤ stepPcInt prog ((stepNat prog)^[k] (boot prog))
+  ∀ k ≤ n, 0 ≤ stepPcInt prog ((stepNat prog)^[k] (boot prog))
 
 /-! ## Runs that Read No Input -/
 
@@ -253,26 +249,20 @@ lemma operands_inputMem (input : ℕ → ℕ) (f : ℕ × ℕ) {prog : Program} 
 
 /-- A state over the naturals as a state of the machine on the input `input`: its writes over the
 input. -/
-def toStateFrom (input : ℕ → ℕ) (s : NState) : State p :=
-  ⟨(s.pc : ZMod p), s.c, memGetFrom (inputMem input) s.mem, regGet s.regs⟩
+def toStateFrom (input : ℕ → ℕ) (s : NState) : State :=
+  ⟨(s.pc : ℤ), s.c, memGetFrom (inputMem input) s.mem, regGet s.regs⟩
 
-/-- A step that reads no input, from a program counter below `p` to a non-negative one, is the
-natural step, on every input and with every free value. -/
-lemma step_toStateFrom (input : ℕ → ℕ) (f : ℕ × ℕ) {prog : Program}
-    (haddr : ∀ r < prog.size, prog.addr r < p) {s : NState} (hpc : s.pc < p)
+/-- A step that reads no input, to a non-negative program counter, is the natural step, on every
+input and with every free value. -/
+lemma step_toStateFrom (input : ℕ → ℕ) (f : ℕ × ℕ) {prog : Program} {s : NState}
     (hnext : 0 ≤ stepPcInt prog s) (hr : readsInput prog s = false) :
-    State.step prog f (toStateFrom (p := p) input s) = toStateFrom input (stepNat prog s) := by
+    State.step prog f (toStateFrom input s) = toStateFrom input (stepNat prog s) := by
   obtain ⟨ha, hb⟩ := operands_inputMem input f hr
-  simp only [toStateFrom, State.step, prog.at_natCast haddr hpc, ha, hb, stepNat,
-    ZMod.val_natCast_of_lt hpc]
+  simp only [toStateFrom, State.step, prog.at_natCast_int, ha, hb, stepNat, Int.toNat_natCast]
   ext
   · simp only
-    have e : (((stepPcInt prog s).toNat : ℕ) : ZMod p) = ((stepPcInt prog s : ℤ) : ZMod p) := by
-      have := congrArg (Int.cast : ℤ → ZMod p) (Int.toNat_of_nonneg hnext)
-      simpa only [Int.cast_natCast] using this
-    rw [e]
-    simp only [stepPcInt, Instr.nextPcInt, nextPc, Int.cast_add, Int.cast_mul, Int.cast_sub,
-      Int.cast_natCast, Int.cast_one]
+    rw [Int.toNat_of_nonneg hnext]
+    rfl
   · rfl
   · simp only [Instr.memGetFrom_storeNat]
   · simp only [Instr.regGet_storeRegsNat]
@@ -294,7 +284,7 @@ lemma memGetFrom_of_not_mem (base : ℕ → ℕ) {l : List (ℕ × ℕ × ℕ)} 
 /-- The natural run starts where the machine does, on every input: the program's data lies outside
 the input data's region. -/
 lemma boot_toStateFrom (input : ℕ → ℕ) {prog : Program} (hdata : ∀ d ∈ prog.data, d.Valid) :
-    (State.boot prog input : State p) = toStateFrom input (boot prog) := by
+    (State.boot prog input : State) = toStateFrom input (boot prog) := by
   simp only [State.boot, toStateFrom, boot, State.mk.injEq, true_and]
   refine ⟨?_, by funext r; rfl⟩
   funext a
@@ -313,20 +303,18 @@ lemma boot_toStateFrom (input : ℕ → ℕ) {prog : Program} (hdata : ∀ d ∈
 /-- **A run that reads no input is the same on every input.** A run that stays in range and reads
 no input for `n` steps and then stops is, on every input and with every free value, the natural run
 up to step `n`, and that state after it. -/
-lemma run_eqFrom (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ) {prog : Program} (hp : 2 ^ 32 < p)
-    (haddr : ∀ r < prog.size, prog.addr r < 2 ^ 32) (hdata : ∀ d ∈ prog.data, d.Valid) {n : ℕ}
+lemma run_eqFrom (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ) {prog : Program}
+    (hdata : ∀ d ∈ prog.data, d.Valid) {n : ℕ}
     (hrange : InRange prog n) (hno : ReadsNoInput prog n)
     (hfix : stepNat prog ((stepNat prog)^[n] (boot prog)) = (stepNat prog)^[n] (boot prog))
     (k : ℕ) :
-    State.run (p := p) prog input free k =
+    State.run prog input free k =
       toStateFrom input ((stepNat prog)^[min k n] (boot prog)) := by
-  have haddr' : ∀ r < prog.size, prog.addr r < p := fun r hr => by have := haddr r hr; omega
   induction k with
   | zero => simpa [State.run] using boot_toStateFrom input hdata
   | succ k ih =>
     show State.step prog (free k) (State.run prog input free k) = _
-    obtain ⟨hpc, hnext⟩ := hrange (min k n) (min_le_right _ _)
-    rw [ih, step_toStateFrom input (free k) haddr' (by omega) hnext (hno _ (min_le_right _ _))]
+    rw [ih, step_toStateFrom input (free k) (hrange (min k n) (min_le_right _ _)) (hno _ (min_le_right _ _))]
     congr 1
     rcases le_or_gt n k with h | h
     · rw [min_eq_right h, min_eq_right (by omega), hfix]
@@ -347,8 +335,7 @@ variable [Fact p.Prime] [Fact (2 ^ 36 < p)]
 /-- What every accepted proof of a program shows: if its run over the naturals stays in range and
 reads no input for `n` steps and then stops, and every `PUBOUT` on the way writes `out i` to index
 `i`, then the public output `i` is `out i`, whatever the input. -/
-theorem outputs_of_run {prog : Program} (hprog : prog.Valid p)
-    (haddr : ∀ r < prog.size, prog.addr r < 2 ^ 32) {n : ℕ} (out : ℕ → ℕ)
+theorem outputs_of_run {prog : Program} (hprog : prog.Valid) {n : ℕ} (out : ℕ → ℕ)
     (hrange : InRange prog n) (hno : ReadsNoInput prog n)
     (hfix : stepNat prog ((stepNat prog)^[n] (boot prog)) = (stepNat prog)^[n] (boot prog))
     (hout : ∀ k ≤ n, PuboutOk prog out ((stepNat prog)^[k] (boot prog)))
@@ -365,13 +352,11 @@ theorem outputs_of_run {prog : Program} (hprog : prog.Valid p)
     ziskSystem_run N M hN hM hN_max hpM prog hprog publics w accepts
   obtain ⟨k, -, s, hs, he, hop, hA, hB⟩ := hwrite i hi
   -- that step is a step of the natural run, which reads no input
-  rw [run_eqFrom input free (by omega) haddr hprog.data hrange hno hfix k] at hs
+  rw [run_eqFrom input free hprog.data hrange hno hfix k] at hs
   subst hs
   have hm := hout (min k n) (min_le_right _ _)
-  have hpc := (hrange (min k n) (min_le_right _ _)).1
   obtain ⟨ea, eb⟩ := operands_inputMem input (free k) (hno (min k n) (min_le_right _ _))
-  simp only [toStateFrom, prog.at_natCast (fun r hr => by have := haddr r hr; omega)
-    (show ((stepNat prog)^[min k n] (boot prog)).pc < p by omega), ea, eb] at he hop hA hB
+  simp only [toStateFrom, prog.at_natCast_int, ea, eb] at he hop hA hB
   rw [← hB, hm he hop, hA]
 
 /-! ## Programs that Write Their Input
@@ -406,10 +391,10 @@ def Instr.pubValue (ins : Instr) (input : ℕ → ℕ) : ℕ :=
 
 omit [Fact p.Prime] [Fact (2 ^ 36 < p)] in
 /-- The instruction at an address is one of the program's, or the one programs fall back to. -/
-lemma Program.at_cases (prog : Program) (pc : ZMod p) :
+lemma Program.at_cases {R : Type*} [NatCast R] [DecidableEq R] (prog : Program) (pc : R) :
     (∃ r < prog.size, prog.at pc = prog.instr r) ∨ prog.at pc = default := by
   unfold Program.at
-  cases hfind : (List.range prog.size).find? (fun r => decide ((prog.addr r : ZMod p) = pc)) with
+  cases hfind : (List.range prog.size).find? (fun r => decide ((prog.addr r : R) = pc)) with
   | none => exact .inr rfl
   | some r => exact .inl ⟨r, List.mem_range.1 (List.mem_of_find?_eq_some hfind), rfl⟩
 
@@ -442,14 +427,14 @@ omit [Fact p.Prime] [Fact (2 ^ 36 < p)] in
 /-- A run that never stores into the input data's region keeps the input there. -/
 lemma run_keepsInput (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ) {prog : Program}
     (hkeep : ∀ r < prog.size, (prog.instr r).keepsInput = true) (k : ℕ) {a : ℕ} (ha : InInput a) :
-    (State.run (p := p) prog input free k).mem a = inputMem input a := by
+    (State.run prog input free k).mem a = inputMem input a := by
   induction k with
   | zero =>
     have ha' : INPUT_ADDR ≤ a ∧ a < INPUT_ADDR + INPUT_WINDOW_SIZE := ha
     simp [State.run, State.boot, bootMem, inputMem, ha']
   | succ k ih =>
     show (State.step prog (free k) (State.run prog input free k)).mem a = _
-    set s := State.run (p := p) prog input free k
+    set s := State.run prog input free k
     have hk : (prog.at s.pc).keepsInput = true := by
       rcases prog.at_cases s.pc with ⟨r, hr, e⟩ | e
       · rw [e]; exact hkeep r hr
@@ -475,7 +460,7 @@ lemma run_keepsInput (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ) {prog : P
 a value known before the run, and no instruction stores into the input data's region, then every
 accepted proof of it shows, for some input in bytes: each public output `i` is what a `PUBOUT` of
 the program to index `i` writes on that input. -/
-theorem outputs_of_pubs {prog : Program} (hprog : prog.Valid p)
+theorem outputs_of_pubs {prog : Program} (hprog : prog.Valid)
     (hpub : ∀ r < prog.size, (prog.instr r).pubStatic = true)
     (hkeep : ∀ r < prog.size, (prog.instr r).keepsInput = true)
     (N M : ℕ) (hN : 0 < N) (hN_max : N ≤ MAX_STEPS) (hM : 0 < M)
@@ -533,16 +518,17 @@ def Instr.validB (ins : Instr) : Bool :=
       decide (1 ≤ ins.bImm ∧ ins.bImm ≤ 39))) &&
     (!ins.storeReg || (!ins.storeMem && !ins.storeInd &&
       decide (1 ≤ ins.storeOffset ∧ ins.storeOffset ≤ 39))) &&
-    (!ins.m32 || (ins.external && decide (ins.op ∈ m32Ops)))
+    (!ins.m32 || (ins.external && decide (ins.op ∈ m32Ops))) &&
+    decide (ins.jmp1.natAbs < 2 ^ 32) && decide (ins.jmp2.natAbs < 2 ^ 32)
 
 /-- An instruction whose check passes is valid. -/
 lemma Instr.valid_of_validB {ins : Instr} (h : ins.validB = true) : ins.Valid := by
   simp only [validB, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, hA⟩, hB⟩, h6⟩, h7⟩, h8⟩, h9⟩, h10⟩,
-    h11⟩, h12⟩, h13⟩, h14⟩, h15⟩, h16⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, hA⟩, hB⟩, h6⟩, h7⟩, h8⟩, h9⟩, h10⟩,
+    h11⟩, h12⟩, h13⟩, h14⟩, h15⟩, h16⟩, h17⟩, h18⟩ := h
   refine ⟨fun he => ?_, fun he => ?_, h3, h4, h5, fun ha => ?_, fun hb => ?_, fun ha => ?_,
     fun hb => ?_, fun hi => ?_, fun hs => ?_, fun hw => ?_, h11, h12, fun hr => ?_, fun hr => ?_,
-    fun hr => ?_, fun hm => ?_⟩
+    fun hr => ?_, fun hm => ?_, h17, h18⟩
   · rcases h1 with h | h
     · simp [he] at h
     · exact h
@@ -585,10 +571,10 @@ lemma Instr.valid_of_validB {ins : Instr} (h : ins.validB = true) : ins.Valid :=
     · exact h
 
 omit [Fact p.Prime] [Fact (2 ^ 36 < p)] in
-/-- A program is valid if its addresses are distinct and below `p`, its instructions are valid,
+/-- A program is valid if its addresses are distinct and below `2³²`, its instructions are valid,
 it has one, the first makes no memory access, and its data rows are valid, at distinct addresses,
 and fit in the ROM with its instructions. -/
-lemma Program.valid_of_check {prog : Program} (hp : 2 ^ 32 < p)
+lemma Program.valid_of_check {prog : Program}
     (haddr : ∀ r < prog.size, prog.addr r < 2 ^ 32)
     (hnodup : ((List.range prog.size).map prog.addr).Nodup)
     (hins : ∀ r < prog.size, (prog.instr r).validB = true) (hsize : 0 < prog.size)
@@ -598,14 +584,14 @@ lemma Program.valid_of_check {prog : Program} (hp : 2 ^ 32 < p)
     (hstorePc : ∀ r < prog.size, (prog.instr r).storePc = true → prog.addr r < 2 ^ 32 ∧
       0 ≤ (prog.addr r : ℤ) + (prog.instr r).jmp2 ∧
         (prog.addr r : ℤ) + (prog.instr r).jmp2 < 2 ^ 32) :
-    prog.Valid p where
+    prog.Valid where
   addr r hr s hs h :=
-    List.inj_on_of_nodup_map hnodup (List.mem_range.2 hr) (List.mem_range.2 hs)
-      (natCast_inj (by have := haddr r hr; omega) (by have := haddr s hs; omega) h)
+    List.inj_on_of_nodup_map hnodup (List.mem_range.2 hr) (List.mem_range.2 hs) h
+  addrs := haddr
   instr r hr := Instr.valid_of_validB (hins r hr)
   size := hsize
   boot := by
-    rw [prog.at_natCast (fun r hr => by have := haddr r hr; omega) (by simp [BOOT_ADDR]; omega)]
+    rw [prog.at_natCast_int]
     exact hboot
   rows := hrows
   data := hdata

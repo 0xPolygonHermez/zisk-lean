@@ -6,8 +6,8 @@ import Zisk.ISA.Program
 ZisK's instruction builder: an instruction from where its operands come from, where its value goes,
 and its jumps.
 
-What it builds is valid (`mk_valid`) when its operands and destination are, and an indirect access
-has a width of 1, 2, 4 or 8 bytes.
+What it builds is valid (`mk_valid`) when its operands and destination are, an indirect access
+has a width of 1, 2, 4 or 8 bytes, and its jumps are below `2³²` in size.
 -/
 
 namespace Zisk
@@ -130,10 +130,12 @@ def Dst.IsInd : Dst → Prop
 attribute [simp] Dst.IsInd.eq_1 Dst.IsInd.eq_2 Dst.IsInd.eq_3 Dst.IsInd.eq_4
 
 /-- The builder makes a valid instruction of an operation the machine runs, valid operands and
-destination, and, if it makes an indirect access, a width of 1, 2, 4 or 8 bytes. -/
+destination, if it makes an indirect access, a width of 1, 2, 4 or 8 bytes, and jumps below `2³²`
+in size. -/
 lemma mk_valid {op : ℕ} {a : SrcA} {b : SrcB} {d : Dst} {jmp1 jmp2 : ℤ} {setPc storePc : Bool}
     {width : ℕ} (hop : op ∈ mainOps ∨ op ∈ instructionOps) (ha : a.Valid) (hb : b.Valid)
-    (hd : d.Valid) (hw : b.IsInd ∨ d.IsInd → width = 1 ∨ width = 2 ∨ width = 4 ∨ width = 8) :
+    (hd : d.Valid) (hw : b.IsInd ∨ d.IsInd → width = 1 ∨ width = 2 ∨ width = 4 ∨ width = 8)
+    (hj1 : jmp1.natAbs < 2 ^ 32) (hj2 : jmp2.natAbs < 2 ^ 32) :
     (mk op a b d jmp1 jmp2 setPc storePc width).Valid := by
   have hm : op ∈ m32Ops → op ∉ mainOps := (by decide : ∀ x ∈ m32Ops, x ∉ mainOps) op
   constructor
@@ -158,5 +160,8 @@ lemma mk_valid {op : ℕ} {a : SrcA} {b : SrcB} {d : Dst} {jmp1 jmp2 : ℤ} {set
   · cases d <;> simp [mk, Dst.Valid] at hd ⊢; exact hd
   -- a 32-bit operation is external
   · intro h; simp only [mk, decide_eq_true_eq] at h ⊢; exact ⟨hm h, h⟩
+  -- the jumps
+  · exact hj1
+  · exact hj2
 
 end Zisk
