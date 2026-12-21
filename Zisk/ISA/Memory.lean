@@ -74,6 +74,14 @@ def ARCH_ID_CSR_ADDR : ℕ := CSR_ADDR + 0xF12 * 8
 /-- The first byte of the output, after the system area: the words a successful run publishes. -/
 def OUTPUT_ADDR : ℕ := SYS_ADDR + SYS_SIZE
 
+/-- Whether the byte at `a` is in one of the regions: the input data, the ROM or the RAM. -/
+def InRegions (a : ℕ) : Prop :=
+  (INPUT_ADDR ≤ a ∧ a < INPUT_ADDR + INPUT_WINDOW_SIZE) ∨
+    (ROM_ADDR ≤ a ∧ a < ROM_ADDR + ROM_SIZE) ∨ (RAM_ADDR ≤ a ∧ a < RAM_ADDR + RAM_WINDOW_SIZE)
+
+/-- Whether the byte at `a` is in the RAM, the one region a program writes. -/
+def InRam (a : ℕ) : Prop := RAM_ADDR ≤ a ∧ a < RAM_ADDR + RAM_WINDOW_SIZE
+
 /-! ## Bytes -/
 
 /-- The number of the `w` bytes of `mem` from the byte address `a`. -/

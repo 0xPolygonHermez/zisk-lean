@@ -354,6 +354,142 @@ lemma storeRegs_eq {prog : Program} {inst : Instance (ZMod p)} {j : ℕ} (hp : 2
     rw [hSR, h, hoff]
     simp [Function.update_apply]
 
+/-- **A step's writes are its row's.** If row `j` runs the instruction of the state `s`, its pointer
+`a` the step's operand `a`, each write of the step, its address and its width, is a write of the
+row. -/
+lemma rowWrite_of_write {prog : Program} {inst : Instance (ZMod p)} {j : ℕ}
+    (hr : RowReads prog inst j) {s : State} {f : ℕ × ℕ}
+    (hat : prog.at s.pc = prog.at (pcVal inst j))
+    (ha : limbs (aVal inst j 0) (aVal inst j 1) =
+      (prog.at (pcVal inst j)).srcA s.c (withFree s.mem f.1) s.regs)
+    (ha0 : (aVal inst j 0).val < 2 ^ 32) (hb : ∀ y ∈ rowAccessesW inst j, y.1.addr < 2 ^ 33)
+    {e : ℕ × ℕ} (he : e ∈ (prog.at s.pc).writes s f) :
+    ∃ y ∈ rowAccessesW inst j, y.1.write = true ∧ y.1.addr = e.1 ∧ y.2.val = e.2 := by
+  have hp := (Fact.out : 2 ^ 36 < p)
+  have h8 : ((8 : ZMod p)).val = 8 := val_natCast_of_lt (n := 8) (by omega)
+  obtain ⟨hv, -, -, -, -, hSM, -, -, hSO, -, hSI, hW, ha1, -⟩ := hr
+  rw [hat] at he
+  simp only [Instr.writes] at he
+  set ins := prog.at (pcVal inst j) with hins
+  have hy (hs : storeMemVal inst j + storeIndVal inst j = 1) :=
+    mem_rowAccessesW (inst := inst) (j := j) |>.2 (.inr (.inr ⟨hs, rfl⟩))
+  cases hm : ins.storeMem
+  · cases hi : ins.storeInd
+    · simp [hm, hi] at he
+    · -- an indirect store: of `ind_width` bytes at `a + offset`
+      simp only [hm, hi, Bool.false_eq_true, ite_false, ite_true, List.mem_singleton] at he
+      subst he
+      have hM0 : storeMemVal inst j = 0 := by rw [hSM, hm]; simp
+      have hI1 : storeIndVal inst j = 1 := by rw [hSI, hi]; simp
+      have hs : storeMemVal inst j + storeIndVal inst j = 1 := by rw [hM0, hI1, zero_add]
+      refine ⟨_, hy hs, rfl, ?_, ?_⟩
+      · obtain ⟨hlt, hcast⟩ := indPtr_limbs ha0 (ha1 (.inr hi))
+        rw [← ha]
+        refine (indAddr_of_field (lt_trans (by norm_num) hp) hlt hv.storeIndOffset
+          (hb _ (hy hs)) ?_).symm
+        rw [ZMod.natCast_zmod_val, hcast]
+        simp only [addr2Val, indPtrVal, hSO, Instr.storeOffset0, hi, ite_true, hI1, one_mul]
+      · show (bytesCVal inst j).val = ins.indWidth
+        rw [bytesCVal, hI1, one_mul, sub_add_cancel, hW, val_natCast_of_lt]
+        have := hv.indWidth (.inr hi); omega
+  · -- a direct store: of 8 bytes at its offset
+    have hi : ins.storeInd = false := by
+      cases h : ins.storeInd
+      · rfl
+      · simp [(hv.storeKind h)] at hm
+    simp only [hm, ite_true, List.mem_singleton] at he
+    subst he
+    have hM1 : storeMemVal inst j = 1 := by rw [hSM, hm]; simp
+    have hI0 : storeIndVal inst j = 0 := by rw [hSI, hi]; simp
+    have hs : storeMemVal inst j + storeIndVal inst j = 1 := by rw [hM1, hI0, add_zero]
+    refine ⟨_, hy hs, rfl, ?_, ?_⟩
+    · show (addr2Val inst j).val = ins.storeOffset
+      have := hv.storeOffset
+      simp only [addr2Val, hI0, zero_mul, add_zero, hSO, Instr.storeOffset0, hi,
+        Bool.false_eq_true, ite_false, Int.cast_natCast]
+      exact val_natCast_of_lt (by omega)
+    · show (bytesCVal inst j).val = 8
+      simp only [bytesCVal, hI0, zero_mul, zero_add, h8]
+
+/-- **A step's accesses are its row's.** If row `j` runs the instruction of the state `s`, its
+pointer `a` the step's operand `a`, each access of the step, its address and its width, is an access
+of the row. -/
+lemma rowAccess_of_access {prog : Program} {inst : Instance (ZMod p)} {j : ℕ}
+    (hr : RowReads prog inst j) {s : State} {f : ℕ × ℕ}
+    (hat : prog.at s.pc = prog.at (pcVal inst j))
+    (ha : limbs (aVal inst j 0) (aVal inst j 1) =
+      (prog.at (pcVal inst j)).srcA s.c (withFree s.mem f.1) s.regs)
+    (ha0 : (aVal inst j 0).val < 2 ^ 32) (hb : ∀ y ∈ rowAccessesW inst j, y.1.addr < 2 ^ 33)
+    {e : ℕ × ℕ} (he : e ∈ (prog.at s.pc).accesses s f) :
+    ∃ y ∈ rowAccessesW inst j, y.1.addr = e.1 ∧ y.2.val = e.2 := by
+  have hp := (Fact.out : 2 ^ 36 < p)
+  have h8 : ((8 : ZMod p)).val = 8 := val_natCast_of_lt (n := 8) (by omega)
+  have hrw := hr
+  obtain ⟨hv, -, -, hAM, hBM, -, hAO, hBO, -, hBI, -, hW, ha1, -⟩ := hr
+  have hat' := hat
+  rw [hat] at he
+  simp only [Instr.accesses, List.mem_append] at he
+  set ins := prog.at (pcVal inst j) with hins
+  rcases he with ((hA | hB) | hI) | hS
+  · -- the load of `a`: 8 bytes at its offset
+    split_ifs at hA with hg
+    · simp only [List.mem_singleton] at hA
+      subst hA
+      simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hg
+      have hA1 : aSrcMemVal inst j = 1 := by rw [hAM, hg.2]; simp
+      refine ⟨_, mem_rowAccessesW.2 (.inl ⟨hA1, rfl⟩), ?_, h8⟩
+      show (aOffsetVal inst j).val = ins.aImm
+      have := hv.aMem hg.2
+      rw [hAO, Instr.aOffset0, ite_eq_right (by simp [hg.1])]
+      exact val_natCast_of_lt (by omega)
+    · simp at hA
+  · -- the direct load of `b`: 8 bytes at its offset
+    split_ifs at hB with hg
+    · simp only [List.mem_singleton] at hB
+      subst hB
+      simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hg
+      have hind : ins.bSrcInd = false := by
+        cases h : ins.bSrcInd
+        · rfl
+        · simp [(hv.bInd h).2] at hg
+      have hB1 : bSrcMemVal inst j = 1 := by rw [hBM, hg.2]; simp
+      have hI0 : bSrcIndVal inst j = 0 := by rw [hBI, hind]; simp
+      have hs : bSrcMemVal inst j + bSrcIndVal inst j = 1 := by rw [hB1, hI0, add_zero]
+      refine ⟨_, mem_rowAccessesW.2 (.inr (.inl ⟨hs, rfl⟩)), ?_, ?_⟩
+      · show (addr1Val inst j).val = ins.bImm
+        have := hv.bMem hg.2
+        simp only [addr1Val, hI0, zero_mul, add_zero, hBO, Instr.bOffset0, hind,
+          hg.1, Bool.false_eq_true, ite_false, Int.cast_natCast]
+        exact val_natCast_of_lt (by omega)
+      · show (bytesBVal inst j).val = 8
+        simp only [bytesBVal, hI0, zero_mul, zero_add, h8]
+    · simp at hB
+  · -- the indirect load of `b`: `ind_width` bytes at `a + offset`
+    split_ifs at hI with hg
+    · simp only [List.mem_singleton] at hI
+      subst hI
+      simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hg
+      have hind : ins.bSrcInd = true := hg.2
+      have hM0 : bSrcMemVal inst j = 0 := by rw [hBM, (hv.bInd hind).2]; simp
+      have hI1 : bSrcIndVal inst j = 1 := by rw [hBI, hind]; simp
+      have hs : bSrcMemVal inst j + bSrcIndVal inst j = 1 := by rw [hM0, hI1, zero_add]
+      have hy := mem_rowAccessesW (inst := inst) (j := j) |>.2 (.inr (.inl ⟨hs, rfl⟩))
+      refine ⟨_, hy, ?_, ?_⟩
+      · obtain ⟨hlt, hcast⟩ := indPtr_limbs ha0 (ha1 (.inl hind))
+        show (addr1Val inst j).val = _
+        rw [← ha]
+        refine (indAddr_of_field (lt_trans (by norm_num) hp) hlt hv.bIndOffset
+          (hb _ hy) ?_).symm
+        rw [ZMod.natCast_zmod_val, hcast]
+        simp only [addr1Val, indPtrVal, hBO, Instr.bOffset0, hind, ite_true, hI1, one_mul]
+      · show (bytesBVal inst j).val = ins.indWidth
+        rw [bytesBVal, hI1, one_mul, sub_add_cancel, hW, val_natCast_of_lt]
+        have := hv.indWidth (.inl hind); omega
+    · simp at hI
+  · -- the store
+    obtain ⟨y, hy, -, h⟩ := rowWrite_of_write hrw hat' ha ha0 hb (by rw [hat']; exact hS)
+    exact ⟨y, hy, h⟩
+
 omit [Fact (2 ^ 36 < p)] in
 /-- One row is one step: from step `t`, if its loads read the memory and the registers, the run
 moves to a program counter that is the row's `next_pc` in the field, and to its result, in 32-bit
@@ -761,6 +897,50 @@ lemma accessMsgW_get (x : MemAccess (ZMod p × ZMod p)) (w : ZMod p) :
   · obtain ⟨wr, a, s, v⟩ := x
     cases wr <;> simp [accessMsgW]
   all_goals simp [accessMsgW, msgNum, Canon]
+
+omit [Fact (2 ^ 36 < p)] in
+/-- The accesses of a row are at addresses below `p`: the values of its address columns. -/
+lemma rowAccessesW_addr_lt {inst : Instance (ZMod p)} {j : ℕ}
+    {y : MemAccess (ZMod p × ZMod p) × ZMod p} (hy : y ∈ rowAccessesW inst j) : y.1.addr < p := by
+  rcases mem_rowAccessesW.1 hy with ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> exact ZMod.val_lt _
+
+omit [Fact (2 ^ 36 < p)] in
+/-- **Where the bytes of an access are, as numbers.** An access `x` of `w` bytes, resolved by a
+tree whose leaves are the messages of accesses among `Mall`, at word addresses below `2³⁰`, is at an
+address below `2³³` and has 1, 2, 4 or 8 bytes; and each of them is a byte of the word of one of
+those accesses, of one that writes if `x` does. -/
+lemma bytes_of_tree (hp : 2 ^ 40 < p) {Mall : List (MemAccess (ZMod p × ZMod p))}
+    (hAll : ∀ z ∈ Mall, z.addr < 2 ^ 30) {x : MemAccess (ZMod p × ZMod p)} {w : ZMod p}
+    {L : List (Array (ZMod p))} (ht : Tree (accessMsgW x w) L)
+    (hleaf : ∀ ℓ ∈ L, ∃ z ∈ Mall, ℓ = accessMsg (toBytes z)) (hx : x.addr < p) :
+    x.addr < 2 ^ 33 ∧ (w.val = 1 ∨ w.val = 2 ∨ w.val = 4 ∨ w.val = 8) ∧
+      ∀ k < w.val, ∃ z ∈ Mall, ∃ i < 8, x.addr + k = 8 * z.addr + i ∧
+        (x.write = true → z.write = true) := by
+  have hp2 : 2 < p := by omega
+  obtain ⟨n, hn, e3, hcov⟩ := Tree.covers hp ht fun ℓ hℓ => by
+    obtain ⟨z, hz, rfl⟩ := hleaf ℓ hℓ
+    exact leafMsg_access (hAll z hz)
+  obtain ⟨g0, g1, -, g3, -⟩ := accessMsgW_get x w
+  rw [g3] at e3
+  have hwv : w.val = n := by rw [e3]; exact val_natCast_of_lt (by omega)
+  -- byte `k`, as numbers, if it does not wrap around `p`
+  have byte (k : ℕ) (hk : k < n) (hsmall : x.addr + k < p) : ∃ z ∈ Mall, ∃ i < 8,
+      x.addr + k = 8 * z.addr + i ∧ (x.write = true → z.write = true) := by
+    obtain ⟨ℓ, hℓ, i, hi, ea, es⟩ := hcov k hk
+    obtain ⟨z, hz, rfl⟩ := hleaf ℓ hℓ
+    obtain ⟨f0, f1, -⟩ := accessMsg_get z
+    rw [g1, f1] at ea
+    have hz30 := hAll z hz
+    refine ⟨z, hz, i, hi, natCast_inj (p := p) hsmall (by omega) (by push_cast at ea ⊢; exact ea),
+      fun hw => ?_⟩
+    by_contra hzw
+    simp only [Bool.not_eq_true] at hzw
+    rw [g0, f0, hw, hzw] at es
+    exact load_ne_store hp2 (by simpa using es)
+  -- the first byte bounds the address, so that no other wraps
+  obtain ⟨z0, hz0, i0, hi0, e0, -⟩ := byte 0 (by omega) (by omega)
+  have h33 : x.addr < 2 ^ 33 := by have := hAll z0 hz0; omega
+  exact ⟨h33, by rw [hwv]; exact hn, fun k hk => byte k (by omega) (by omega)⟩
 
 /-- **The run.** Let the Main segments of a proof, in order, be `rows`, and `input` bytes.
 Suppose the memories' accesses `Mall` are at word addresses below `2³⁰`, and some of them `A`,
@@ -1897,6 +2077,41 @@ theorem ziskSystem_accessBounds (hpM : M * 2 ^ 39 + 2 ^ 40 < p)
     simp only [ROM_ADDR, ROM_SIZE] at this
     exact ⟨by omega, by simp only [RomData.read]; exact ZMod.val_lt _⟩
 
+/-- **The memories' accesses are in the regions.** Each byte of the word of an access of the
+memories is in the input data's region, the ROM's or the RAM; of a write, in the RAM. -/
+theorem ziskSystem_accessRegions (hpM : M * 2 ^ 39 + 2 ^ 40 < p)
+    (accepts :
+      (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment) :
+    ∀ x ∈ allAccesses w, ∀ i < 8,
+      InRegions (8 * x.addr + i) ∧ (x.write = true → InRam (8 * x.addr + i)) := by
+  have hb := internal_addrs
+  have hib := input_internal_addrs
+  have hpM32 : M * 2 ^ 32 + 2 ^ 34 < p := by
+    nlinarith
+  intro x hx i hi
+  rcases List.mem_append.1 hx with hx | hx
+  · rcases List.mem_append.1 hx with h | h
+    · -- Mem's: the RAM
+      have := ziskSystem_ramAccess hpM accepts _ h
+      rw [hb.1, hb.2] at this
+      have hr : InRam (8 * x.addr + i) := by
+        unfold InRam; simp only [RAM_ADDR, RAM_WINDOW_SIZE]; omega
+      exact ⟨by unfold InRegions; exact .inr (.inr hr), fun _ => hr⟩
+    · -- InputData's: the input data's region, read only
+      obtain ⟨hw, h0, h1, -⟩ :=
+        (ziskSystem_inputs N M hN hM prog hprog hpM32 publics w accepts).1 x h
+      rw [hib.1] at h0
+      rw [hib.2] at h1
+      refine ⟨by unfold InRegions; left; simp only [INPUT_ADDR, INPUT_WINDOW_SIZE]; omega,
+        fun h => by simp [hw] at h⟩
+  · -- RomData's reads: the ROM's data
+    obtain ⟨hw, d, hd, hrom, wd, hwd, ha, -⟩ := ziskSystem_romReads accepts x hx
+    obtain ⟨-, -, hreg, -⟩ := rowWord_facts hprog hd hwd
+    have := hreg hrom
+    simp only [ROM_ADDR, ROM_SIZE] at this
+    refine ⟨by unfold InRegions; right; left; simp only [ROM_ADDR, ROM_SIZE]; omega,
+      fun h => by simp [hw] at h⟩
+
 /-- **The memories' loads and stores are word accesses.** Each message of the memories with the
 operation of a load or a store is a leaf message, a word access, and the message of one of their
 accesses: Mem's, InputData's, or a read of RomData, whose initializations have another operation.
@@ -2395,7 +2610,18 @@ theorem ziskSystem_run (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (hN_max : N ≤ MAX
     have hspec := rows.spec (t / N) (Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm] at ht))
     unfold State.Fails at hfail
     rw [hat t ht] at hfail
-    rcases hfail with h | ⟨hset, hge⟩
+    -- the row's accesses, through their trees
+    have hj : t % N < N := Nat.mod_lt _ hN
+    obtain ⟨-, -, -, -, -, hA, -, ha0, -⟩ := rows_step rows hN ht hs hl
+    have hbytes (y : MemAccess (ZMod p × ZMod p) × ZMod p)
+        (hy : y ∈ rowAccessesW (I (t / N)) (t % N)) : y.1.addr < 2 ^ 33 ∧
+          (y.2.val = 1 ∨ y.2.val = 2 ∨ y.2.val = 4 ∨ y.2.val = 8) ∧
+          ∀ k < y.2.val, ∃ z ∈ allAccesses w, ∃ i < 8, y.1.addr + k = 8 * z.addr + i ∧
+            (y.1.write = true → z.write = true) := by
+      obtain ⟨Lt, hLt⟩ := hrowT _ (Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm] at ht)) _ hj y hy
+      exact bytes_of_tree hp (fun x hx => (ziskSystem_accessBounds hpM accepts x hx).1)
+        (htree _ hLt) (hleaf _ hLt) (rowAccessesW_addr_lt hy)
+    rcases hfail with h | ⟨hset, hge⟩ | ⟨e, he, i, hi, hreg⟩ | ⟨e, he, i, hi, hram⟩
     · rw [hspec.noHalt (t % N) (Nat.mod_lt _ hN)] at h
       exact absurd h (by decide)
     · obtain ⟨c0, -, -, hrun, -⟩ := rows_step rows hN ht hs hl
@@ -2404,6 +2630,17 @@ theorem ziskSystem_run (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (hN_max : N ≤ MAX
       rw [hrun] at hge
       simp only [limbs, h1, ZMod.val_zero, mul_zero, add_zero] at hge
       omega
+    · -- an access outside the regions: each of its bytes is a byte of a memory's word
+      obtain ⟨y, hy, ea, ew⟩ := rowAccess_of_access (hspec.reads _ hj) (hat t ht) hA ha0
+        (fun y hy => (hbytes y hy).1) (by rw [hat t ht]; exact he)
+      obtain ⟨z, hz, i', hi', ez, -⟩ := (hbytes y hy).2.2 i (by rw [ew]; exact hi)
+      exact hreg (by rw [← ea, ez]; exact (ziskSystem_accessRegions hpM accepts z hz i' hi').1)
+    · -- a write outside the RAM: each of its bytes is a byte of a word a memory writes
+      obtain ⟨y, hy, hyw, ea, ew⟩ := rowWrite_of_write (hspec.reads _ hj) (hat t ht) hA ha0
+        (fun y hy => (hbytes y hy).1) (by rw [hat t ht]; exact he)
+      obtain ⟨z, hz, i', hi', ez, hzw⟩ := (hbytes y hy).2.2 i (by rw [ew]; exact hi)
+      exact hram (by
+        rw [← ea, ez]; exact (ziskSystem_accessRegions hpM accepts z hz i' hi').2 (hzw hyw))
   · -- every step writes only the public outputs the public inputs hold
     intro t ht
     obtain ⟨hs, hl⟩ := hrows t ht

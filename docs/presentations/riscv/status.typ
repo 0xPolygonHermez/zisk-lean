@@ -57,11 +57,7 @@
 
 == Possible Next Steps
 
-#cols(columns: (1fr, 1fr, 1fr), gutter: 0.9em)[
-  #definition-block([Close the gap], [
-    - Prove `InRegionsUntil` from ZisK's memory AIRs: the ROM and the input are read-only, an access outside the regions has no proof.
-  ])
-][
+#cols(columns: (1fr, 1fr), gutter: 0.9em)[
   #definition-block([ZisK's real ROM], [
     - Verify the ROM optimizer's passes.
     - Execute-only code.

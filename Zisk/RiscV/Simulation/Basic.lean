@@ -1357,23 +1357,23 @@ lemma indAddr_of_inRegions (a : ℕ) (offset : ℤ) (width : ℕ) (hw : 1 ≤ wi
   omega
 
 /-- The memory accesses of ZisK's load: its `width` bytes from `rs1` plus the offset. -/
-lemma zAccesses_loadOp (z : State) (f : ℕ × ℕ) (w op width : ℕ) :
-    zAccesses (loadOp w op width) z f = [(indAddr (regVal z.regs (rs1 w)) (immI w), width)] := by
-  unfold zAccesses zStores
+lemma accesses_loadOp (z : State) (f : ℕ × ℕ) (w op width : ℕ) :
+    Instr.accesses (loadOp w op width) z f = [(indAddr (regVal z.regs (rs1 w)) (immI w), width)] := by
+  unfold Instr.accesses Instr.writes
   simp only [loadOp, regA, regDst, regVal]
   split <;> split <;> simp_all [mk, Instr.srcA]
 
 /-- The memory accesses of ZisK's store: its `width` bytes from `rs1` plus the offset. -/
-lemma zAccesses_storeOp (z : State) (f : ℕ × ℕ) (w width : ℕ) :
-    zAccesses (storeOp w width) z f = [(indAddr (regVal z.regs (rs1 w)) (immS w), width)] := by
-  unfold zAccesses zStores
+lemma accesses_storeOp (z : State) (f : ℕ × ℕ) (w width : ℕ) :
+    Instr.accesses (storeOp w width) z f = [(indAddr (regVal z.regs (rs1 w)) (immS w), width)] := by
+  unfold Instr.accesses Instr.writes
   simp only [storeOp, regA, regB, regVal]
   split <;> split <;> simp_all [mk, Instr.srcA]
 
 /-- The memory write of ZisK's store: its `width` bytes from `rs1` plus the offset. -/
-lemma zStores_storeOp (z : State) (f : ℕ × ℕ) (w width : ℕ) :
-    zStores (storeOp w width) z f = [(indAddr (regVal z.regs (rs1 w)) (immS w), width)] := by
-  unfold zStores
+lemma writes_storeOp (z : State) (f : ℕ × ℕ) (w width : ℕ) :
+    Instr.writes (storeOp w width) z f = [(indAddr (regVal z.regs (rs1 w)) (immS w), width)] := by
+  unfold Instr.writes
   simp only [storeOp, regA, regB, regVal]
   split <;> split <;> simp_all [mk, Instr.srcA]
 
@@ -1419,7 +1419,7 @@ theorem step_related_load (op : LOp) (P : RvProgram) (prog : Program) (htr : Tra
   have hval1 := hval (rs1 w) (Nat.mod_lt _ (by decide))
   -- the address: ZisK's access is in its regions, so it does not wrap
   have hacc := (hregions t (by omega)).1 _
-    (by rw [hat, zAccesses_loadOp]; exact List.mem_singleton_self _)
+    (by rw [hat, accesses_loadOp]; exact List.mem_singleton_self _)
   simp only [hval1] at hacc
   obtain ⟨hA0, hA1, hA⟩ := indAddr_of_inRegions _ _ _ (by rw [hzs]; omega) hacc
   generalize hAdef : indAddr (s.x (rs1 w)).toNat (immI w) = A at hacc hA
@@ -1598,9 +1598,9 @@ theorem step_related_store (op : SOp) (P : RvProgram) (prog : Program) (htr : Tr
   have hval2 := hval (rs2 w) (Nat.mod_lt _ (by decide))
   -- the address: ZisK's access is in its regions, so it does not wrap; it is in the RAM
   have hacc := (hregions t (by omega)).1 _
-    (by rw [hat, zAccesses_storeOp]; exact List.mem_singleton_self _)
+    (by rw [hat, accesses_storeOp]; exact List.mem_singleton_self _)
   have hin := (hregions t (by omega)).2 _
-    (by rw [hat, zStores_storeOp]; exact List.mem_singleton_self _)
+    (by rw [hat, writes_storeOp]; exact List.mem_singleton_self _)
   simp only [hval1] at hacc hin
   obtain ⟨hA0, hA1, hA⟩ := indAddr_of_inRegions _ _ _ (by omega) hacc
   generalize hAdef : indAddr (s.x (rs1 w)).toNat (immS w) = A at hacc hin hA

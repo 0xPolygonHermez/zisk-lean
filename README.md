@@ -30,8 +30,7 @@ theorem riscv_run_of_translates [Fact (2 ^ 36 < p)] (P : RvProgram) (prog : Prog
     (hpM : M * 2 ^ 39 + 2 ^ 40 < p) (hprog : prog.Valid) (publics : ℕ → ZMod p)
     (w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p))
     (accepts :
-      (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment)
-    (hregions : ∀ input free, InRegionsUntil prog input free MAX_STEPS) :
+      (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment) :
     ∃ input : ℕ → ℕ, (∀ a, input a < 256) ∧
       ∃ (free : ℕ → BitVec 64) (pick : (n : ℕ) → 0 < n → Fin n) (s0 : RvState) (n : ℕ),
         IsStart (BitVec.ofNat 64 P.entry) RA0 (P.mem0 input) s0 ∧
@@ -89,7 +88,7 @@ python3 docs/site/serve.py     # Then open http://localhost:8000
 **RISC-V execution: core correspondence proved, integration gaps remain.**
 
 - **Proved:** `riscv_run`, from the bytes of an ELF file to its execution on sail-riscv's model. `Zisk/RiscV/` covers RV64IM, including `fence`, `ecall` and `ebreak`, as well as the bit-manipulation extensions enabled in ZisK's default build (Zba, Zbb, Zbs and Zbkb). Its decoder agrees with ZisK's transpiler instruction by instruction, and `elf2rom` reads and validates ELF files consistently with ZisK.
-- **Remaining:** the hypothesis that ZisK's memory accesses stay within their designated regions, which remains to be proved from the memory AIRs; ZisK's ROM optimizer, which runs after the ROM currently covered by the proof; programs that call ZisK's library (zkvmcalls, including precompiles and free-input calls); load-reserved/store-conditional reservations; and execute-only code segments. ZisK prefers execute-only code, whereas the current proof requires code to be readable.
+- **Remaining:** ZisK's ROM optimizer, which runs after the ROM currently covered by the proof; programs that call ZisK's library (zkvmcalls, including precompiles and free-input calls); load-reserved/store-conditional reservations; and execute-only code segments. ZisK prefers execute-only code, whereas the current proof requires code to be readable.
 
   [`Zisk/RiscV/README.md`](Zisk/RiscV/README.md) documents every known difference between ZisK and RISC-V, together with how the theorem handles each one.
 

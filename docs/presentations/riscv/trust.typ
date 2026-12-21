@@ -44,7 +44,7 @@
     - *`bv_decide`*'s native computations: a SAT certificate checked by compiled code.
   ])
 
-  #corollary-note([One hypothesis still to prove], [
-    `InRegionsUntil`: ZisK's run stays in its memory regions. ZisK's AIRs should give it; `ziskSystem_run` does not say so yet.
+  #corollary-note([No hypothesis on the run], [
+    That ZisK's run stays in its memory regions is proved, not assumed: an access outside them is a failure of ZisK's machine, and `ziskSystem_run` shows the run has none.
   ])
 ]

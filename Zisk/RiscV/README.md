@@ -33,7 +33,8 @@ machine that reaches `END_PC_ADDR`), with a simulation of the RISC-V run by ZisK
     target `4k + 2` traps (`interpret_try_step_trap`), and a step that lands at `TRAP_ADDR` fails;
     ZisK then lands where its program has no instruction (`Translates.holes`), and halts;
   - the loads and the stores (`step_related_load`, `step_related_store`), when ZisK's access is
-    in its regions and its writes in its RAM (`InRegionsUntil`).
+    in its regions and its writes in its RAM (`InRegionsUntil`), as an accepted proof's are
+    (`inRegionsUntil_of_noFail`).
   - the operations with an immediate (`step_related_imm`), the shifts by an immediate, Zbb's
     rotations and Zbs's bit operations by one included (`step_related_shift`), the operations on
     one register of Zbb and Zbkb (`step_related_unary`), `lui` and `auipc` (`step_related_lui`,
@@ -105,11 +106,11 @@ is merged), with these differences:
   steps. A run reaches none of them without breaking (`Breaks`), and `Translates` asks nothing of
   them, so ZisK's own ROM is a transpilation too.
 
-One hypothesis of `riscv_run` stands for work not done yet:
-
-- **`InRegionsUntil`**: ZisK's run accesses no memory outside its regions, and writes none outside
-  its RAM. ZisK's memory AIRs make such an access unprovable (`RomData` and `InputData` are
-  read-only), but `ziskSystem_run` does not say so yet. To be proved from the AIRs.
+`riscv_run` assumes nothing of ZisK's run beyond the accepted proof. That the run accesses no
+memory outside its regions, and writes none outside its RAM (`InRegionsUntil`), follows from
+`ziskSystem_run`: such an access is a failure of ZisK's machine (`State.Fails`), which no accepted
+proof shows, since the memory AIRs hold only the regions' words and `RomData` and `InputData` are
+read-only (`ziskSystem_accessRegions`).
 
 ## Where ZisK and RISC-V Differ
 
@@ -215,8 +216,8 @@ whether we checked ZisK's side against its source, and where (paths in ZisK's re
 - **Handled by**: the profile declares exactly these regions, with these permissions, so an access
   outside them is an access fault (a failure, with 2) on both sides.
 - **In the Lean**: `step_failure` matches a RISC-V access fault with a ZisK access outside the
-  regions, or a ZisK write to the input or the ROM; that ZisK cannot prove one is the hypothesis
-  `InRegionsUntil`, for now.
+  regions, or a ZisK write to the input or the ROM, either of which is a failure of ZisK's machine
+  (`State.Fails`) and so has no accepted proof (`ziskSystem_accessRegions`).
 - **Status**: verified (`core/src/mem.rs`; `config/zisk_profile.py` and the generated
   `sail_model_init`, which sets `pma_regions`).
 

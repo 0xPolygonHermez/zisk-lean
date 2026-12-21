@@ -35,8 +35,7 @@ theorem riscv_run [Fact (2 ^ 36 < p)] (file : List (Fin 256)) (prog : Program)
         (publics : ℕ → ZMod p)
         (w : (ziskSystem N M hN hM prog (elf2rom_valid h)).system.Witness (ZMod p))
         (accepts : (ziskSystem N M hN hM prog (elf2rom_valid h)).system.Accepts
-            publics w prog.romCommitment)
-        (hregions : ∀ input free, InRegionsUntil prog input free MAX_STEPS) :
+            publics w prog.romCommitment) :
         ∃ E : ElfPayload, collectElfPayload file = .ok E ∧ ∃ hE : E.WellFormed,
         ∃ input : ℕ → ℕ, (∀ a, input a < 256) ∧
             ∃ (free : ℕ → BitVec 64) (pick : (n : ℕ) → 0 < n → Fin n) (s0 : RvState) (n : ℕ),

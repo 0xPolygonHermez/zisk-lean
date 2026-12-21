@@ -443,7 +443,7 @@ lemma inRegionsUntil_of_end {prog : Program} {entry : ℕ} (hb : prog.HasBios en
   · exact h k hk
   · obtain ⟨j, rfl⟩ : ∃ j, k = n + j := ⟨k - n, by omega⟩
     rw [bios_end hb hend j, hb.at_end]
-    simp [zAccesses, zStores, mk]
+    simp [Instr.accesses, Instr.writes, mk]
 
 variable {p : ℕ}
 
@@ -587,8 +587,7 @@ theorem riscv_run_of_translates [Fact (2 ^ 36 < p)] (P : RvProgram) (prog : Prog
     (hpM : M * 2 ^ 39 + 2 ^ 40 < p) (hprog : prog.Valid) (publics : ℕ → ZMod p)
     (w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p))
     (accepts :
-      (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment)
-    (hregions : ∀ input free, InRegionsUntil prog input free MAX_STEPS) :
+      (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment) :
     ∃ input : ℕ → ℕ, (∀ a, input a < 256) ∧
       ∃ (free : ℕ → BitVec 64) (pick : (n : ℕ) → 0 < n → Fin n) (s0 : RvState) (n : ℕ),
         IsStart (BitVec.ofNat 64 P.entry) RA0 (P.mem0 input) s0 ∧
@@ -599,9 +598,9 @@ theorem riscv_run_of_translates [Fact (2 ^ 36 < p)] (P : RvProgram) (prog : Prog
         ∃ k < n, Breaks P (run RA0 free pick k s0).2) := by
   have hb := htr.hasBios
   -- ZisK's run: it ends without failing, its outputs the public ones
-  obtain ⟨input, hin, zfree, n, hn, hend, -, hnf, hagree, -⟩ :=
+  obtain ⟨input, hin, zfree, n, -, hend, -, hnf, hagree, -⟩ :=
     ziskSystem_run N M hN hM hN_max hpM prog hprog publics w accepts
-  have hreg := inRegionsUntil_of_end hb hend (((hregions input zfree).mono hn))
+  have hreg := inRegionsUntil_of_end hb hend (inRegionsUntil_of_noFail hnf)
   -- the machine's start, related to ZisK's run once its BIOS has jumped to the program
   let pick : (n : ℕ) → 0 < n → Fin n := fun _ h => ⟨0, h⟩
   obtain ⟨s0, hs0⟩ := start_exists P input
@@ -634,8 +633,7 @@ theorem riscv_run [Fact (2 ^ 36 < p)] (file : List (Fin 256)) (prog : Program)
     (w : (ziskSystem (p := p) N M hN hM prog (elf2rom_valid h)).system.Witness
       (ZMod p))
     (accepts : (ziskSystem (p := p) N M hN hM prog (elf2rom_valid h)).system.Accepts
-      publics w prog.romCommitment)
-    (hregions : ∀ input free, InRegionsUntil prog input free MAX_STEPS) :
+      publics w prog.romCommitment) :
     ∃ E : ElfPayload, collectElfPayload file = .ok E ∧ ∃ hE : E.WellFormed,
     ∃ input : ℕ → ℕ, (∀ a, input a < 256) ∧
       ∃ (free : ℕ → BitVec 64) (pick : (n : ℕ) → 0 < n → Fin n) (s0 : RvState) (n : ℕ),
@@ -648,6 +646,6 @@ theorem riscv_run [Fact (2 ^ 36 < p)] (file : List (Fin 256)) (prog : Program)
   -- the program is the transpilation of the payload the transpiler reads
   obtain ⟨E, hE_read, hE, hfit, rfl⟩ := elf2rom_ok h
   exact ⟨E, hE_read, hE, riscv_run_of_translates (E.toRv hE) (transpileElf E)
-    (transpileElf_translates hE hfit) N M hN hM hN_max hpM _ publics w accepts hregions⟩
+    (transpileElf_translates hE hfit) N M hN hM hN_max hpM _ publics w accepts⟩
 
 end Zisk.RiscV

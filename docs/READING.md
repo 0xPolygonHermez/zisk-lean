@@ -262,9 +262,7 @@ model is a program of effects for each instruction and for the step; the machine
 [`Simulation/Relation.lean`](../Zisk/RiscV/Simulation/Relation.lean) for `Breaks`, beside the
 differences of the RISC-V README: what a program must not do, at any step, for the theorem to say
 anything. It uses `decode`, in [`Decode.lean`](../Zisk/RiscV/Decode.lean): the words ZisK's
-transpiler translates, as `Inst`; a word it does not decode is one the theorem leaves out. In the
-same file, `InRegionsUntil` is the hypothesis still to be proved from the AIRs: ZisK's memory
-accesses stay in its regions.
+transpiler translates, as `Inst`; a word it does not decode is one the theorem leaves out.
 
 **4. The transpiler.** Read [`Transpiler/Translate.lean`](../Zisk/RiscV/Transpiler/Translate.lean):
 the ZisK instructions ZisK's transpiler emits for each RISC-V instruction (`translate`), and that

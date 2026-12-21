@@ -18,14 +18,6 @@ namespace Zisk.RiscV
 
 /-! ## The Relation -/
 
-/-- Whether the byte at `a` is in one of ZisK's regions. -/
-def InRegions (a : ℕ) : Prop :=
-  (INPUT_ADDR ≤ a ∧ a < INPUT_ADDR + INPUT_WINDOW_SIZE) ∨
-    (ROM_ADDR ≤ a ∧ a < ROM_ADDR + ROM_SIZE) ∨ (RAM_ADDR ≤ a ∧ a < RAM_ADDR + RAM_WINDOW_SIZE)
-
-/-- Whether the byte at `a` is in ZisK's RAM, the one region it writes. -/
-def InRam (a : ℕ) : Prop := RAM_ADDR ≤ a ∧ a < RAM_ADDR + RAM_WINDOW_SIZE
-
 /-- Whether the byte at `a` is in ZisK's system area. -/
 def InSystemArea (a : ℕ) : Prop := SYS_ADDR ≤ a ∧ a < OUTPUT_ADDR
 
@@ -94,31 +86,23 @@ def PublishesFrom (prog : Program) (input : ℕ → ℕ) (free : ℕ → ℕ × 
     ∀ i < NUM_PUBLIC_OUTPUTS, ∃ j < k, WritesOutput prog input free (t + j) i
       (loadN (State.run prog input free t).mem (OUTPUT_ADDR + 8 * i) 8)
 
-/-- The memory writes of the ZisK instruction `ins` from the state `z`, with the free values `f`,
-each as its address and its width: none, or its store. -/
-def zStores (ins : Instr) (z : State) (f : ℕ × ℕ) : List (ℕ × ℕ) :=
-  let a := ins.srcA z.c (withFree z.mem f.1) z.regs
-  if ins.storeMem then [(ins.storeOffset, 8)]
-    else if ins.storeInd then [(indAddr a ins.storeIndOffset, ins.indWidth)] else []
-
-/-- The memory accesses of the ZisK instruction `ins` from the state `z`, with the free values `f`,
-each as its address and its width: its reads, then its store. -/
-def zAccesses (ins : Instr) (z : State) (f : ℕ × ℕ) : List (ℕ × ℕ) :=
-  let a := ins.srcA z.c (withFree z.mem f.1) z.regs
-  (if !ins.aSrcImm && ins.aSrcMem then [(ins.aImm, 8)] else []) ++
-  (if !ins.bSrcImm && ins.bSrcMem then [(ins.bImm, 8)] else []) ++
-  (if !ins.bSrcImm && !ins.bSrcMem && !ins.bSrcReg && ins.bSrcInd then
-    [(indAddr a ins.bIndOffset, ins.indWidth)] else []) ++
-  zStores ins z f
-
 /-- ZisK's run of `prog`, in its first `n` steps, accesses no memory outside its regions, and writes
 none outside its RAM: the ROM and the input are read-only. -/
 def InRegionsUntil (prog : Program) (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ) (n : ℕ) : Prop :=
   ∀ k < n,
-    (∀ e ∈ zAccesses (prog.at (State.run prog input free k).pc)
+    (∀ e ∈ Instr.accesses (prog.at (State.run prog input free k).pc)
       (State.run prog input free k) (free k), ∀ i < e.2, InRegions (e.1 + i)) ∧
-    (∀ e ∈ zStores (prog.at (State.run prog input free k).pc)
+    (∀ e ∈ Instr.writes (prog.at (State.run prog input free k).pc)
       (State.run prog input free k) (free k), ∀ i < e.2, InRam (e.1 + i))
+
+/-- A run none of whose first `n` steps fails accesses no memory outside its regions in those
+steps, and writes none outside its RAM. -/
+lemma inRegionsUntil_of_noFail {prog : Program} {input : ℕ → ℕ} {free : ℕ → ℕ × ℕ} {n : ℕ}
+    (h : NoFail n prog input free) : InRegionsUntil prog input free n := by
+  intro k hk
+  have := h k hk
+  simp only [State.Fails, not_or, not_exists, not_and, not_not] at this
+  exact ⟨fun e he i hi => this.2.2.1 e he i hi, fun e he i hi => this.2.2.2 e he i hi⟩
 
 /-- ZisK's run of `prog`, in its first `n` steps, makes its computed jumps from a result below
 `2³²`, and lands at an address between 0 and `2³²`. -/
@@ -167,7 +151,7 @@ theorem jumpsUntil_of_run {P : RvProgram} {prog : Program} (htr : Translates P p
   intro k _
   by_cases hk : k < n
   -- before `n`: the jumps are from results below `2³²`, to the program's addresses or the end
-  · refine ⟨fun h => Nat.lt_of_not_le fun hge => hnf k hk (.inr ⟨h, hge⟩), ?_⟩
+  · refine ⟨fun h => Nat.lt_of_not_le fun hge => hnf k hk (.inr (.inl ⟨h, hge⟩)), ?_⟩
     by_cases hk1 : k + 1 < n
     · obtain ⟨r, hr, e⟩ := prog.addr_of_halts_false
         (Bool.eq_false_iff.2 fun h => hnf (k + 1) hk1 (.inl h))

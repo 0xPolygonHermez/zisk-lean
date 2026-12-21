@@ -136,10 +136,28 @@ def State.run (prog : Program) (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ)
   | 0 => State.boot prog input
   | t + 1 => State.step prog (free t) (State.run prog input free t)
 
-/-- The step from `s` fails, which no accepted proof shows: it runs a `HALT`, the instruction a
-program halts with on an error; or it makes a computed jump from a result of `2³²` or more. -/
+/-- The memory writes of the instruction `ins` from the state `s`, whose loads see the free values
+`f`, each as its address and its width. -/
+def Instr.writes (ins : Instr) (s : State) (f : ℕ × ℕ) : List (ℕ × ℕ) :=
+  let a := ins.srcA s.c (withFree s.mem f.1) s.regs
+  if ins.storeMem then [(ins.storeOffset, 8)]
+    else if ins.storeInd then [(indAddr a ins.storeIndOffset, ins.indWidth)] else []
+
+/-- The memory accesses of the instruction `ins` from the state `s`, whose loads see the free values
+`f`, each as its address and its width. -/
+def Instr.accesses (ins : Instr) (s : State) (f : ℕ × ℕ) : List (ℕ × ℕ) :=
+  let a := ins.srcA s.c (withFree s.mem f.1) s.regs
+  (if !ins.aSrcImm && ins.aSrcMem then [(ins.aImm, 8)] else []) ++
+  (if !ins.bSrcImm && ins.bSrcMem then [(ins.bImm, 8)] else []) ++
+  (if !ins.bSrcImm && !ins.bSrcMem && !ins.bSrcReg && ins.bSrcInd then
+    [(indAddr a ins.bIndOffset, ins.indWidth)] else []) ++
+  ins.writes s f
+
+/-- The step from `s` fails, which no accepted proof shows. -/
 def State.Fails (prog : Program) (f : ℕ × ℕ) (s : State) : Prop :=
-  (prog.at s.pc).halts = true ∨ ((prog.at s.pc).setPc = true ∧ 2 ^ 32 ≤ (State.step prog f s).c)
+  (prog.at s.pc).halts = true ∨ ((prog.at s.pc).setPc = true ∧ 2 ^ 32 ≤ (State.step prog f s).c) ∨
+    (∃ e ∈ (prog.at s.pc).accesses s f, ∃ i < e.2, ¬ InRegions (e.1 + i)) ∨
+    (∃ e ∈ (prog.at s.pc).writes s f, ∃ i < e.2, ¬ InRam (e.1 + i))
 
 /-- No step among the first `n` of the run of `prog` on the input `input` fails. -/
 def NoFail (n : ℕ) (prog : Program) (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ) : Prop :=
