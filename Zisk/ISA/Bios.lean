@@ -392,7 +392,7 @@ theorem bios_exit_halt (hb : prog.HasBios entry) {t : ℕ}
     (h17 : (State.run prog input free t).regs 17 = CAUSE_EXIT)
     (h10 : (State.run prog input free t).regs 10 ≠ 0) :
     (State.run prog input free (t + 2)).pc = ((ECALL_HANDLER_ADDR + 12 : ℕ) : ℤ) ∧
-      ∀ n, t + 2 < n → ¬ NoFail prog input free n := by
+      ∀ n, t + 2 < n → ¬ NoFail n prog input free := by
   have a16 := hb.at 16 (by simp [bios])
   have a18 := hb.at 18 (by simp [bios])
   have a19 := hb.at 19 (by simp [bios])

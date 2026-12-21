@@ -1087,7 +1087,7 @@ theorem mainAir_step (N : ℕ) (prog : Program) (channels : Channels (ZMod p))
           (prog.at (pcVal inst i)).storeRegs regs
             (limbs (storeValueVal inst i 0) (storeValueVal inst i 1))⟩ ∧
       (⟨pcZ, limbs (prevCVal inst i 0) (prevCVal inst i 1), mem, regs⟩ :
-        State).OutputAgrees prog publics f ∧
+        State).OutputAgrees prog f (publicOutput publics) ∧
       limbs (aVal inst i 0) (aVal inst i 1) =
         (prog.at (pcVal inst i)).srcA (limbs (prevCVal inst i 0) (prevCVal inst i 1))
           (withFree mem f.1) regs ∧
@@ -1284,7 +1284,7 @@ theorem mainAir_step (N : ℕ) (prog : Program) (channels : Channels (ZMod p))
           (limbs (inst.witness (2 + 0) i) (inst.witness (2 + 1) i)) ∧
         flagVal inst i = (opFlag (prog.instr r).op (limbs (inst.witness 0 i) (inst.witness 1 i))
           (limbs (inst.witness (2 + 0) i) (inst.witness (2 + 1) i)) : ZMod p) ∧
-        OpPublic publics (prog.instr r).op (limbs (inst.witness 0 i) (inst.witness 1 i))
+        OpPublic (publicOutput publics) (prog.instr r).op (limbs (inst.witness 0 i) (inst.witness 1 i))
           (limbs (inst.witness (2 + 0) i) (inst.witness (2 + 1) i)) := by
     have dE' : isExternalOp.eval ((mainAir N).env publics inst) i = 1 := by
       simp only [isExternalOp, Air.eval_witness_cur _ _ hi']
@@ -1577,7 +1577,7 @@ structure MainSpec (N : ℕ) (prog : Program) (publics : ℕ → ZMod p) (inst :
           (prog.at (pcVal inst i)).storeRegs regs
             (limbs (storeValueVal inst i 0) (storeValueVal inst i 1))⟩ ∧
       (⟨pcZ, limbs (prevCVal inst i 0) (prevCVal inst i 1), mem, regs⟩ :
-        State).OutputAgrees prog publics f ∧
+        State).OutputAgrees prog f (publicOutput publics) ∧
       limbs (aVal inst i 0) (aVal inst i 1) =
         (prog.at (pcVal inst i)).srcA (limbs (prevCVal inst i 0) (prevCVal inst i 1))
           (withFree mem f.1) regs ∧

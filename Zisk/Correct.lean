@@ -378,8 +378,8 @@ theorem rows_step (rows : Rows N prog publics m I) (hN : 0 < N) {t : ℕ} (ht : 
       (⟨(State.run prog input free t).pc,
           limbs (prevCVal (I (t / N)) (t % N) 0) (prevCVal (I (t / N)) (t % N) 1),
           (State.run prog input free t).mem,
-          (State.run prog input free t).regs⟩ : State).OutputAgrees prog publics
-            (free t) ∧
+          (State.run prog input free t).regs⟩ : State).OutputAgrees prog (free t)
+            (publicOutput publics) ∧
       limbs (aVal (I (t / N)) (t % N) 0) (aVal (I (t / N)) (t % N) 1) =
         (prog.at (pcVal (I (t / N)) (t % N))).srcA (State.run prog input free t).c
           (withFree (State.run prog input free t).mem (free t).1)
@@ -2288,7 +2288,7 @@ theorem ziskSystem_run (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (hN_max : N ≤ MAX
     ∃ input : ℕ → ℕ, (∀ a, input a < 256) ∧ ∃ free : ℕ → ℕ × ℕ, ∃ n ≤ MAX_STEPS,
       (State.run prog input free n).pc = END_PC_ADDR ∧
       (State.run prog input free n).c = 0 ∧
-      NoFail prog input free n ∧ OutputsAgree prog publics input free n ∧
+      NoFail n prog input free ∧ OutputsAgree n prog input free (publicOutput publics) ∧
       ∀ i < NUM_PUBLIC_OUTPUTS, ∃ k < n,
         WritesOutput prog input free k i (publicOutput publics i) := by
   have hp : 2 ^ 40 < p := lt_of_le_of_lt (Nat.le_add_left _ _) hpM

@@ -158,7 +158,7 @@ fallback; from `n` on, it stays at `END_PC_ADDR`, whose instruction does not jum
 theorem jumpsUntil_of_run {P : RvProgram} {prog : Program} (htr : Translates P prog)
     {input : ℕ → ℕ} {free : ℕ → ℕ × ℕ} {n : ℕ}
     (hend : (State.run prog input free n).pc = (END_PC_ADDR : ℤ))
-    (hnf : NoFail prog input free n) (m : ℕ) : JumpsUntil prog input free m := by
+    (hnf : NoFail n prog input free) (m : ℕ) : JumpsUntil prog input free m := by
   have hat := htr.hasBios.at_end
   -- from `n` on, the run stays at `END_PC_ADDR`
   have hstay := bios_end htr.hasBios hend

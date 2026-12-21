@@ -1,4 +1,4 @@
-import Mathlib.Algebra.Field.ZMod
+import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import PilLean.Utils.Bytes
 import Zisk.ISA.Opcodes
 
@@ -15,15 +15,9 @@ open PilLean
 
 open PilLean.Utils
 
-variable {p : ℕ}
+/-! ## Sign Extension
 
-/-! ## Values in Limbs
-
-A 64-bit value is often given as two 32-bit limbs, as the public outputs are. A 32-bit result is
-sign-extended to 64 bits. -/
-
-/-- The number a pair of 32-bit limbs stands for. -/
-def limbs (lo hi : ZMod p) : ℕ := lo.val + 2 ^ 32 * hi.val
+A 32-bit result is sign-extended to 64 bits. -/
 
 /-- A 32-bit value sign-extended to 64 bits. -/
 def sext32 (x : ℕ) : ℕ := if x < 2 ^ 31 then x else x + (2 ^ 64 - 2 ^ 32)
@@ -33,16 +27,12 @@ def sext32 (x : ℕ) : ℕ := if x < 2 ^ 31 then x else x + (2 ^ 64 - 2 ^ 32)
 /-- The number of public outputs. -/
 def NUM_PUBLIC_OUTPUTS : ℕ := 32
 
-/-- The `i`-th public output. -/
-def publicOutput (publics : ℕ → ZMod p) (i : ℕ) : ℕ := limbs (publics (2 * i)) (publics (2 * i + 1))
-
-/-- What operation `op` on `a`, `b` says about the public outputs -/
-def OpPublic (publics : ℕ → ZMod p) (op a b : ℕ) : Prop :=
-  op = OP_PUBOUT → a < NUM_PUBLIC_OUTPUTS ∧ b = publicOutput publics a
+/-- What operation `op` on `a`, `b` says about the public outputs `out`, 64-bit words. -/
+def OpPublic (out : ℕ → ℕ) (op a b : ℕ) : Prop :=
+  op = OP_PUBOUT → a < NUM_PUBLIC_OUTPUTS ∧ b = out a
 
 /-- Operations other than `PUBOUT` say nothing about the public outputs. -/
-lemma opPublic_of_ne {publics : ℕ → ZMod p} {op a b : ℕ} (h : op ≠ OP_PUBOUT) :
-    OpPublic publics op a b :=
+lemma opPublic_of_ne {out : ℕ → ℕ} {op a b : ℕ} (h : op ≠ OP_PUBOUT) : OpPublic out op a b :=
   fun h' => absurd h' h
 
 /-! ## Comparisons, Additions and Bitwise Operations

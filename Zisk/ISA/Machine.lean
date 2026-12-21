@@ -26,7 +26,6 @@ open PilLean
 open PilLean.Utils
 
 section
-variable {p : ℕ}
 
 /-- The number of bits of a step of the run. -/
 def MAX_STEP_BITS : ℕ := 36
@@ -234,24 +233,21 @@ def State.Fails (prog : Program) (f : ℕ × ℕ) (s : State) : Prop :=
   (prog.at s.pc).halts = true ∨ ((prog.at s.pc).setPc = true ∧ 2 ^ 32 ≤ (State.step prog f s).c)
 
 /-- No step among the first `n` of the run of `prog` on the input `input` fails. -/
-def NoFail (prog : Program) (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ) (n : ℕ) : Prop :=
+def NoFail (n : ℕ) (prog : Program) (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ) : Prop :=
   ∀ k < n, ¬ State.Fails prog (free k) (State.run prog input free k)
 
 /-! ## Public Outputs -/
 
-/-- The step from `s` writes only the public outputs the public inputs hold: if it runs a
-`PUBOUT`, its index is below `NUM_PUBLIC_OUTPUTS` and its value is that public output. -/
-def State.OutputAgrees (prog : Program) (publics : ℕ → ZMod p) (f : ℕ × ℕ) (s : State) : Prop :=
+/-- The step from `s` writes only the public outputs `out`. -/
+def State.OutputAgrees (prog : Program) (f : ℕ × ℕ) (s : State) (out : ℕ → ℕ) : Prop :=
   (prog.at s.pc).external = true →
-    OpPublic publics (prog.at s.pc).op ((prog.at s.pc).srcA s.c (withFree s.mem f.1) s.regs)
+    OpPublic out (prog.at s.pc).op ((prog.at s.pc).srcA s.c (withFree s.mem f.1) s.regs)
       ((prog.at s.pc).srcB ((prog.at s.pc).srcA s.c (withFree s.mem f.1) s.regs) s.c
         (withFree s.mem f.2) s.regs)
 
-/-- The first `n` steps of the run of `prog` write only the public outputs the public inputs
-hold. -/
-def OutputsAgree (prog : Program) (publics : ℕ → ZMod p) (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ)
-    (n : ℕ) : Prop :=
-  ∀ k < n, (State.run prog input free k).OutputAgrees prog publics (free k)
+/-- The first `n` steps of the run of `prog` write only the public outputs `out`. -/
+def OutputsAgree (n : ℕ) (prog : Program) (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ) (out : ℕ → ℕ) : Prop :=
+  ∀ k < n, (State.run prog input free k).OutputAgrees prog (free k) out
 
 /-- Step `k` of the run of `prog` on the input `input` writes the value `v` to public output
 `i`. -/

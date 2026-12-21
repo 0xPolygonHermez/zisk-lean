@@ -350,7 +350,7 @@ theorem step_exit_error (P : RvProgram) (prog : Program) (htr : Translates P pro
     (hrel : Related s (State.run prog input zfree t)) (hinv : RvInv P s)
     (hok : ¬ Breaks P s) (hstep : step RA0 (fiOf zfree t) pick s = (.exit code, s)) :
     ∀ n, t ≤ n → (State.run prog input zfree n).pc = (END_PC_ADDR : ℤ) →
-      ¬ NoFail prog input zfree n := by
+      ¬ NoFail n prog input zfree := by
   have hb := htr.hasBios
   -- not the return to the BIOS, whose code is 0
   have hra : s.regs .PC ≠ RA0 := by
@@ -452,7 +452,7 @@ inputs, is the public output: the instruction there writes none. -/
 lemma writesOutput_public {prog : Program} {entry : ℕ} (hb : prog.HasBios entry)
     {input : ℕ → ℕ} {zfree : ℕ → ℕ × ℕ} {publics : ℕ → ZMod p} {n : ℕ}
     (hend : (State.run prog input zfree n).pc = (END_PC_ADDR : ℤ))
-    (hagree : OutputsAgree prog publics input zfree n) {k i v : ℕ}
+    (hagree : OutputsAgree n prog input zfree (publicOutput publics)) {k i v : ℕ}
     (hw : WritesOutput prog input zfree k i v) : v = publicOutput publics i := by
   obtain ⟨s, hs, hext, hop, ha, hv⟩ := hw
   by_cases hk : k < n
@@ -474,7 +474,7 @@ theorem simulate_spec (P : RvProgram) (prog : Program) (htr : Translates P prog)
     (s0 : RvState) (t0 : ℕ) (hrel0 : Related s0 (State.run prog input zfree t0))
     (hinv0 : RvInv P s0) (publics : ℕ → ZMod p) (n : ℕ)
     (hend : (State.run prog input zfree n).pc = (END_PC_ADDR : ℤ))
-    (hnf : NoFail prog input zfree n) (hagree : OutputsAgree prog publics input zfree n)
+    (hnf : NoFail n prog input zfree) (hagree : OutputsAgree n prog input zfree (publicOutput publics))
     (hreg : ∀ m, InRegionsUntil prog input zfree m) (k : ℕ) :
     let sim := simulate prog input zfree pick s0 t0
     let r := run RA0 (simFree prog input zfree pick s0 t0) pick

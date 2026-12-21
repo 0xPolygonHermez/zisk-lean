@@ -51,17 +51,29 @@ flag 0, once per instance. -/
 
 variable {p : ℕ}
 
+/-! ## Values in Limbs
+
+The AIRs hold a 64-bit value as two 32-bit limbs, field elements; so do the public inputs, which
+hold each public output, a 64-bit word of the machine, in two. -/
+
+/-- The number a pair of 32-bit limbs stands for. -/
+def limbs (lo hi : ZMod p) : ℕ := lo.val + 2 ^ 32 * hi.val
+
+/-- The `i`-th public output, as the public inputs hold it: in their limbs `2 i` and `2 i + 1`. -/
+def publicOutput (publics : ℕ → ZMod p) (i : ℕ) : ℕ := limbs (publics (2 * i)) (publics (2 * i + 1))
+
 /-! ## The Channel -/
 
 /-- What the operation computes, the flag it returns, and what it says about the public outputs. -/
 def OpSpec (publics : ℕ → ZMod p) (op : ZMod p) (a b c : ℕ) (flag : ZMod p) : Prop :=
-  c = opResult op.val a b ∧ flag = (opFlag op.val a b : ZMod p) ∧ OpPublic publics op.val a b
+  c = opResult op.val a b ∧ flag = (opFlag op.val a b : ZMod p) ∧
+    OpPublic (publicOutput publics) op.val a b
 
 /-- What a supported operation computes, read off its op code. -/
 lemma opSpec_iff (hp : 2 ^ 8 < p) {publics : ℕ → ZMod p} {o : ℕ} (ho : o ∈ supportedOps)
     {a b c : ℕ} {flag : ZMod p} :
     OpSpec publics (o : ZMod p) a b c flag ↔
-      c = opResult o a b ∧ flag = (opFlag o a b : ZMod p) ∧ OpPublic publics o a b := by
+      c = opResult o a b ∧ flag = (opFlag o a b : ZMod p) ∧ OpPublic (publicOutput publics) o a b := by
   have := lt_of_mem_supportedOps ho
   simp [OpSpec, val_natCast_of_lt (show o < p by omega)]
 
