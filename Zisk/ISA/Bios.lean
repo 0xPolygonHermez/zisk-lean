@@ -31,8 +31,14 @@ def ARCH_ID_ZISK : ℕ := 0xFFFEEEE
 /-- The exit system call's number, in `a7`. -/
 def CAUSE_EXIT : ℕ := 93
 
+/-- Where the BIOS's entry/exit block starts. -/
+def ENTRY_EXIT_JMP_ADDR : ℕ := BOOT_ADDR + 4 * 2
+
 /-- Where the program returns to. -/
 def BIOS_RETURN_ADDR : ℕ := ENTRY_EXIT_JMP_ADDR + 4 * 5
+
+/-- Where `ecall` jumps. -/
+def ECALL_HANDLER_ADDR : ℕ := BIOS_RETURN_ADDR + 4 * 9
 
 /-- The BIOS's instructions at their addresses, for a program starting at `entry`. -/
 def bios (entry : ℕ) : List (ℕ × Instr) :=
@@ -368,7 +374,7 @@ theorem bios_exit_zero (hb : prog.HasBios entry) {t : ℕ}
   have a16 := hb.at 16 (by simp [bios])
   have a18 := hb.at 18 (by simp [bios])
   simp [bios, ECALL_HANDLER_ADDR, BIOS_RETURN_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR] at a16 a18
-  simp only [ECALL_HANDLER_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR, Nat.reduceMul, Nat.reduceAdd,
+  simp only [ECALL_HANDLER_ADDR, BIOS_RETURN_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR, Nat.reduceMul, Nat.reduceAdd,
     Nat.cast_ofNat] at ht
   -- the exit system call
   have e1 : State.run prog input free (t + 1) =
@@ -397,7 +403,7 @@ theorem bios_exit_halt (hb : prog.HasBios entry) {t : ℕ}
   have a18 := hb.at 18 (by simp [bios])
   have a19 := hb.at 19 (by simp [bios])
   simp [bios, ECALL_HANDLER_ADDR, BIOS_RETURN_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR] at a16 a18 a19
-  simp only [ECALL_HANDLER_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR, Nat.reduceMul, Nat.reduceAdd,
+  simp only [ECALL_HANDLER_ADDR, BIOS_RETURN_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR, Nat.reduceMul, Nat.reduceAdd,
     Nat.cast_ofNat] at ht
   -- the exit system call
   have e1 : State.run prog input free (t + 1) =
@@ -413,7 +419,7 @@ theorem bios_exit_halt (hb : prog.HasBios entry) {t : ℕ}
     simp only [State.step, a18]
     bios_step
     simp [h10]
-  refine ⟨by rw [e2]; simp [ECALL_HANDLER_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR], ?_⟩
+  refine ⟨by rw [e2]; simp [ECALL_HANDLER_ADDR, BIOS_RETURN_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR], ?_⟩
   intro n hn hno
   apply hno (t + 2) hn
   left
@@ -435,7 +441,7 @@ theorem bios_ecall_return (hb : prog.HasBios entry) {t : ℕ}
   have a16 := hb.at 16 (by simp [bios])
   have a17 := hb.at 17 (by simp [bios])
   simp [bios, ECALL_HANDLER_ADDR, BIOS_RETURN_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR] at a16 a17
-  simp only [ECALL_HANDLER_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR, Nat.reduceMul, Nat.reduceAdd,
+  simp only [ECALL_HANDLER_ADDR, BIOS_RETURN_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR, Nat.reduceMul, Nat.reduceAdd,
     Nat.cast_ofNat] at ht
   -- not the exit system call
   have e1 : State.run prog input free (t + 1) =

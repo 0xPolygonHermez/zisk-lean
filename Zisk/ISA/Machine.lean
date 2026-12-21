@@ -1,22 +1,19 @@
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import PilLean.Utils.ByteRuns
+import Zisk.ISA.Memory
 import Zisk.ISA.Program
 
 /-!
 # The Machine
 
-What “the program ran” means, the role of ZisK's ISA specification.
-A state is the program counter, the result `c` of the last instruction, the memory, and the
-registers `r1` to `r39`. A step runs the instruction at `pc`, on operands that are its immediates,
-words of memory, the 8 bytes from a byte address, little-endian (`load8`), registers, or `c`, may
-store its result, or the return address `pc + jmp2`, as such a word (`store8`) or to a register,
-and moves to the next instruction. The run starts at `BOOT_ADDR` with the registers at 0,
-`c = 0`, and a memory that holds its input in the input data's region, and the program's data
-in the ROM's region and the RAM (`State.boot`).
+What “the program ran” means: ZisK's instruction set, as a machine.
 
-A run writes the public outputs, at any of its steps, possibly more than once. Every
-write must agree with the public inputs (`OutputsAgree`), and every public output must be written
-by some step (`WritesOutput`).
+A state is what the machine keeps from one instruction to the next: where it is in the program,
+the last result, the memory and the registers (`State`). A step runs the instruction there: it
+reads its operands, computes, may store what it computed, and moves on (`State.step`). A run is
+the steps, one after another, from the state a program and its input start in (`State.boot`,
+`State.run`).
+
+What a run did is said of the states it goes through: whether a step fails
+(`State.Fails`, `NoFail`), and which public outputs it writes (`OutputsAgree`, `WritesOutput`).
 -/
 
 namespace Zisk
@@ -33,104 +30,18 @@ def MAX_STEP_BITS : ℕ := 36
 /-- The most steps a run can take. -/
 def MAX_STEPS : ℕ := 2 ^ MAX_STEP_BITS
 
+/-! ## The State -/
+
 /-- The state of the machine. -/
 @[ext] structure State where
   /-- The program counter: the address of the next instruction to run. -/
   pc : ℤ
   /-- The result of the last instruction run. -/
   c : ℕ
-  /-- The memory, byte by byte: the byte at each byte address. -/
+  /-- The memory. -/
   mem : ℕ → ℕ
-  /-- The registers: the value of each of `r1` to `r39`, by its index. -/
+  /-- The registers. -/
   regs : ℕ → ℕ
-
-/-- The number of the `w` bytes of `mem` from the byte address `a`, little-endian. -/
-def loadN (mem : ℕ → ℕ) (a w : ℕ) : ℕ := ∑ k ∈ Finset.range w, mem (a + k) * 256 ^ k
-
-/-- `mem` with the low `w` bytes of `v` written from the byte address `a`, little-endian. -/
-def storeN (mem : ℕ → ℕ) (a v w : ℕ) : ℕ → ℕ :=
-  fun x => if a ≤ x ∧ x < a + w then v / 256 ^ (x - a) % 256 else mem x
-
-/-- The word of the 8 bytes of `mem` from the byte address `a`, little-endian. -/
-def load8 (mem : ℕ → ℕ) (a : ℕ) : ℕ := loadN mem a 8
-
-/-- `mem` with the word `v` written to the 8 bytes from the byte address `a`, little-endian. -/
-def store8 (mem : ℕ → ℕ) (a v : ℕ) : ℕ → ℕ := storeN mem a v 8
-
-/-- Storing `w` bytes keeps every byte a byte. -/
-lemma storeN_lt {mem : ℕ → ℕ} (h : ∀ x, mem x < 256) (a v w x : ℕ) : storeN mem a v w x < 256 := by
-  unfold storeN
-  split_ifs
-  · exact Nat.mod_lt _ (by norm_num)
-  · exact h x
-
-/-- A word of bytes is below `2⁶⁴`. -/
-lemma load8_lt {mem : ℕ → ℕ} (h : ∀ x, mem x < 256) (a : ℕ) : load8 mem a < 2 ^ 64 := by
-  rw [load8, loadN, ← bytesN_eq_sum (fun k => mem (a + k)) 8]
-  exact bytesN_lt fun k _ => h _
-
-/-- Storing a word keeps every byte a byte. -/
-lemma store8_lt {mem : ℕ → ℕ} (h : ∀ x, mem x < 256) (a v x : ℕ) : store8 mem a v x < 256 :=
-  storeN_lt h a v 8 x
-
-/-- The word just stored is read back. -/
-lemma load8_store8_self (mem : ℕ → ℕ) (a : ℕ) {v : ℕ} (hv : v < 2 ^ 64) :
-    load8 (store8 mem a v) a = v := by
-  have e : load8 (store8 mem a v) a = bytesN (fun k => v / 256 ^ k % 256) 8 := by
-    rw [load8, loadN, bytesN_eq_sum]
-    refine Finset.sum_congr rfl fun k hk => ?_
-    have := Finset.mem_range.1 hk
-    rw [store8, storeN, ite_eq_left (show a ≤ a + k ∧ a + k < a + 8 by omega), Nat.add_sub_cancel_left]
-  rw [e, bytesN_bytes, Nat.mod_eq_of_lt (by norm_num; omega)]
-
-/-- A word stored elsewhere leaves the word at `b` alone. -/
-lemma load8_store8_of_disjoint (mem : ℕ → ℕ) {a b : ℕ} (v : ℕ) (h : a + 8 ≤ b ∨ b + 8 ≤ a) :
-    load8 (store8 mem a v) b = load8 mem b := by
-  unfold load8 loadN
-  refine Finset.sum_congr rfl fun k hk => ?_
-  have := Finset.mem_range.1 hk
-  rw [store8, storeN, ite_eq_right (show ¬ (a ≤ b + k ∧ b + k < a + 8) by omega)]
-
-/-- A value stored elsewhere leaves the word at `b` alone. -/
-lemma load8_storeN_of_disjoint (mem : ℕ → ℕ) {a b w : ℕ} (v : ℕ) (h : a + w ≤ b ∨ b + 8 ≤ a) :
-    load8 (storeN mem a v w) b = load8 mem b := by
-  unfold load8 loadN
-  refine Finset.sum_congr rfl fun k hk => ?_
-  have := Finset.mem_range.1 hk
-  rw [storeN, ite_eq_right (show ¬ (a ≤ b + k ∧ b + k < a + w) by omega)]
-
-/-- The word of bytes from `a` as `bytesN`. -/
-lemma load8_eq_bytesN (mem : ℕ → ℕ) (a : ℕ) : load8 mem a = bytesN (fun k => mem (a + k)) 8 := by
-  rw [load8, loadN, bytesN_eq_sum]
-
-/-- Byte `o` of the word from `a` is the byte at `a + o`. -/
-lemma load8_byte {mem : ℕ → ℕ} (h : ∀ x, mem x < 256) (a : ℕ) {o : ℕ} (ho : o < 8) :
-    load8 mem a / 256 ^ o % 256 = mem (a + o) := by
-  rw [load8_eq_bytesN]
-  have := bytesN_window (x := fun k => mem (a + k)) (n := 8) (o := o) (w := 1)
-    (fun k _ => h _) (by omega)
-  simpa [bytesN, Nat.add_assoc] using this
-
-/-- Storing the byte `c` at `a + o` changes the word from `a` by its byte `o`. -/
-lemma load8_storeN_byte {mem : ℕ → ℕ} (h : ∀ x, mem x < 256) (a : ℕ) {o c : ℕ} (ho : o < 8)
-    (hc : c < 256) :
-    load8 (storeN mem (a + o) c 1) a + load8 mem a / 256 ^ o % 256 * 256 ^ o =
-      load8 mem a + c * 256 ^ o := by
-  rw [load8_eq_bytesN, load8_eq_bytesN]
-  have := bytesN_replace (x := fun k => mem (a + k)) (y := fun k => storeN mem (a + o) c 1 (a + k))
-    (n := 8) (o := o) (w := 1) (fun k _ => h _) (by omega) (by
-      intro k _ hk
-      simp only [storeN]
-      rw [ite_eq_right (show ¬ (a + o ≤ a + k ∧ a + k < a + o + 1) by omega)])
-  rw [pow_one] at this
-  rw [this]
-  congr 2
-  simp [bytesN, storeN, Nat.mod_eq_of_lt hc]
-
-/-! ## A Step -/
-
-/-- The memory a load sees. -/
-def withFree (mem : ℕ → ℕ) (v : ℕ) : ℕ → ℕ := store8 mem FREE_INPUT_ADDR v
 
 /-- The memory the run starts with. -/
 def bootMem (prog : Program) (input : ℕ → ℕ) : ℕ → ℕ :=
@@ -141,12 +52,14 @@ def bootMem (prog : Program) (input : ℕ → ℕ) : ℕ → ℕ :=
 def State.boot (prog : Program) (input : ℕ → ℕ) : State :=
   ⟨(BOOT_ADDR : ℤ), 0, bootMem prog input, fun _ => 0⟩
 
+/-! ## A Step -/
+
 /-- The source of operand `a`. -/
 def Instr.srcA (ins : Instr) (c : ℕ) (mem regs : ℕ → ℕ) : ℕ :=
   if ins.aSrcImm then ins.aImm else if ins.aSrcMem then load8 mem ins.aImm
   else if ins.aSrcReg then regs ins.aImm else c
 
-/-- The byte address `a + offset` of an indirect access, from the operand `a`. -/
+/-- The byte address `a + offset` of an indirect access. -/
 def indAddr (a : ℕ) (offset : ℤ) : ℕ := ((a : ℤ) + offset).toNat
 
 /-- The source of operand `b`. -/
@@ -155,10 +68,8 @@ def Instr.srcB (ins : Instr) (a c : ℕ) (mem regs : ℕ → ℕ) : ℕ :=
   else if ins.bSrcReg then regs ins.bImm
   else if ins.bSrcInd then loadN mem (indAddr a ins.bIndOffset) ins.indWidth else c
 
-/-- The result of the instruction.
-The free-input calls run as `COPYB`: what else they do is choose the free input, which
-the proof leaves free.
-`HALT` stops the run with an error, which no accepted proof shows (`NoFail`). -/
+/-- The result of the instruction. The free-input calls run as `COPYB`. `HALT` stops
+the run with an error, which no accepted proof shows (`NoFail`). -/
 def Instr.result (ins : Instr) (a b : ℕ) : ℕ :=
   if ins.external then opResult ins.op a b else if ins.op = OP_FLAG then 0 else b
 
@@ -226,9 +137,7 @@ def State.run (prog : Program) (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ)
   | t + 1 => State.step prog (free t) (State.run prog input free t)
 
 /-- The step from `s` fails, which no accepted proof shows: it runs a `HALT`, the instruction a
-program halts with on an error, and the one the machine runs where the program has none
-(`Instr.fallback`); or it makes a computed jump from a result of `2³²` or more, of which ZisK jumps
-from the low 32 bits only (`nextPc`). -/
+program halts with on an error; or it makes a computed jump from a result of `2³²` or more. -/
 def State.Fails (prog : Program) (f : ℕ × ℕ) (s : State) : Prop :=
   (prog.at s.pc).halts = true ∨ ((prog.at s.pc).setPc = true ∧ 2 ^ 32 ≤ (State.step prog f s).c)
 

@@ -101,7 +101,8 @@ const KEYWORDS = new Set(['theorem', 'lemma', 'def', 'abbrev', 'structure', 'ind
   'Type', 'Prop', 'Sort', 'omit', 'set_option', 'decreasing_by', 'termination_by']);
 const SYMBOLS = new Set(['∀', '∃', '→', '↔', '∧', '∨', '¬', ':=', '|', '⟨', '⟩', '←', '↦', '∘', '∑', '∈', '∉']);
 const ID = String.raw`[\p{L}_][\p{L}\p{N}_'!?]*(?:\.[\p{L}_][\p{L}\p{N}_'!?]*)*`;
-const TOKEN_RE = new RegExp(String.raw`(\/-[\s\S]*?-\/)|(--[^\n]*)|("(?:[^"\\]|\\.)*")|(\b0x[0-9a-fA-F]+\b|\b\d+\b)|(${ID})|(:=|[\s\S])`, 'gu');
+// An attribute, `@[simp]` or `@[simp, norm_cast]`, is one token.
+const TOKEN_RE = new RegExp(String.raw`(\/-[\s\S]*?-\/)|(--[^\n]*)|("(?:[^"\\]|\\.)*")|(@\[[^\]\n]*\])|(\b0x[0-9a-fA-F]+\b|\b\d+\b)|(${ID})|(:=|[\s\S])`, 'gu');
 
 // The declaration an identifier in the code of `ctx` names: one it refers to, or one in its
 // namespaces.
@@ -166,9 +167,11 @@ function commentHtml(text) {
 function highlight(code, ctx) {
   let out = '';
   for (const m of code.matchAll(TOKEN_RE)) {
-    const [tok, bc, lc, str, num, id] = m;
+    const [tok, bc, lc, str, attr, num, id] = m;
     if (bc || lc) out += `<span class="tk-cm">${commentHtml(tok)}</span>`;
     else if (str) out += `<span class="tk-str">${esc(tok)}</span>`;
+    // as Lean's editor shows it: the brackets as a keyword, the attributes inside as text
+    else if (attr) out += `<span class="tk-kw">@[</span>${esc(tok.slice(2, -1))}<span class="tk-kw">]</span>`;
     else if (num) out += `<span class="tk-num">${esc(tok)}</span>`;
     else if (id) {
       if (KEYWORDS.has(tok)) { out += `<span class="tk-kw">${esc(tok)}</span>`; continue; }

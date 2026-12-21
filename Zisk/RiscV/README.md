@@ -275,7 +275,7 @@ whether we checked ZisK's side against its source, and where (paths in ZisK's re
   describe a device register.
 - **In the Lean**: `interpret` (through `handle`) answers that read with the step's free input;
   `Breaks` assumes away a read of only part of it (`PartlyFreeInput`), which ZisK does not define.
-- **Status**: verified (`core/src/mem.rs`; `Zisk/ISA/MemoryMap.lean`, `FREE_INPUT_ADDR`).
+- **Status**: verified (`core/src/mem.rs`; `Zisk/ISA/Memory.lean`, `FREE_INPUT_ADDR`).
 
 ### 10. `lr`/`sc` keep no reservation
 

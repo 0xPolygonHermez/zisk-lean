@@ -124,7 +124,7 @@
   ])
 
   #definition-block([Memory], [
-    Three regions: the input (read-only), the ROM (read-only: code and constants) and the RAM (`Zisk/ISA/MemoryMap.lean`).
+    Three regions: the input (read-only), the ROM (read-only: code and constants) and the RAM (`Zisk/ISA/Memory.lean`).
   ])
 ][
   #definition-block([How a run ends], [

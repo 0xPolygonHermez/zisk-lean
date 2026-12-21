@@ -5,8 +5,7 @@ import Zisk.ISA.Opcodes
 /-!
 # Operations
 
-What each operation computes, what the flag it returns (`opResult`, `opFlag`),
-and what `PUBOUT` says about the public outputs (`OpPublic`).
+What each operation computes (`opResult`) and what the flag it returns (`opFlag`).
 -/
 
 namespace Zisk

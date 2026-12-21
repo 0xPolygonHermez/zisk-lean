@@ -1,5 +1,5 @@
 import Zisk.RiscV.Decode
-import Zisk.ISA.Builder
+import Zisk.ISA.Bios
 
 /-!
 # The Transpiler

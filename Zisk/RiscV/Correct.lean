@@ -256,7 +256,7 @@ lemma State.step_ecall (prog : Program) (f : ℕ × ℕ) (z : State) (hat : prog
   simp only [hat, ecall, regDst]
   refine ⟨?_, ?_, ?_⟩
   · simp [nextPc, mk, Instr.flag, Instr.result, Instr.srcB, OP_COPYB, mainOps, OP_FLAG,
-      ECALL_HANDLER_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR]
+      ECALL_HANDLER_ADDR, BIOS_RETURN_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR]
   · simp [mk, Instr.store]
   · simp [mk, Instr.storeRegs, Instr.storeValue]
     congr 1
@@ -368,7 +368,7 @@ theorem step_exit_error (P : RvProgram) (prog : Program) (htr : Translates P pro
   · exfalso
     have := bios_end hb hend (t + 1 + 2 - n)
     rw [show n + (t + 1 + 2 - n) = t + 1 + 2 by omega, e3] at this
-    norm_num [ECALL_HANDLER_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR, END_PC_ADDR] at this
+    norm_num [ECALL_HANDLER_ADDR, BIOS_RETURN_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR, END_PC_ADDR] at this
 
 /-! ## The Run
 

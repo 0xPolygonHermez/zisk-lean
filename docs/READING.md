@@ -29,13 +29,15 @@ small examples of the framework, one feature each, in [`Examples/`](../Examples)
 What “the program ran” means for ZisK: a small interpreter, which plays the role of ZisK's ISA
 specification.
 
-- [`MemoryMap.lean`](../Zisk/ISA/MemoryMap.lean): the regions of memory: the input data's, the
-  ROM's and the RAM.
-- [`Program.lean`](../Zisk/ISA/Program.lean): an instruction (`Instr`), when it is valid
-  (`Instr.Valid`), a program's data (`DataRow`), a program (`Program`, `Program.Valid`) and the
-  instruction at an address (`Program.at`).
-- [`Machine.lean`](../Zisk/ISA/Machine.lean): the state (`State`), memory, the memory the run starts
-  with (`bootMem`), one step (`State.step`), and the outputs.
+- [`Memory.lean`](../Zisk/ISA/Memory.lean): the regions of memory (the input data's, the ROM's and
+  the RAM), memory as bytes, reading and writing a value of a few bytes (`loadN`, `storeN`) or a
+  word (`load8`, `store8`), and the memory a load sees (`withFree`).
+- [`Instr.lean`](../Zisk/ISA/Instr.lean): an instruction (`Instr`), when it is valid
+  (`Instr.Valid`), and the one the machine runs where the program has none (`Instr.fallback`).
+- [`Program.lean`](../Zisk/ISA/Program.lean): a program's data (`DataRow`), a program (`Program`,
+  `Program.Valid`) and the instruction at an address (`Program.at`).
+- [`Machine.lean`](../Zisk/ISA/Machine.lean): the state (`State`), the memory the run starts with (`bootMem`),
+  one step (`State.step`), and the outputs.
 - [`Opcodes.lean`](../Zisk/ISA/Opcodes.lean) and [`Operations.lean`](../Zisk/ISA/Operations.lean): the
   op codes, and what each operation computes and says about the public outputs.
 - [`Bios.lean`](../Zisk/ISA/Bios.lean): ZisK's BIOS, the instructions every program starts and

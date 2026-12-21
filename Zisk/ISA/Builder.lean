@@ -1,13 +1,17 @@
-import Zisk.ISA.Program
+import Zisk.ISA.Instr
 
 /-!
 # The Instruction Builder
 
-ZisK's instruction builder: an instruction from where its operands come from, where its value goes,
-and its jumps.
+A shorter way to write an instruction. An `Instr` is a flat record of flags (`aSrcImm`, `aSrcMem`,
+`bSrcInd`, `storeMem`, …), most combinations of which make no sense. The builder says only what
+an instruction means: where operand `a` comes from (`SrcA`), where `b` comes from (`SrcB`), where
+its value goes (`Dst`), its operation and its jumps; and `mk` sets the flags to match. It follows
+ZisK's own instruction builder, which its transpiler uses.
 
-What it builds is valid (`mk_valid`) when its operands and destination are, an indirect access
-has a width of 1, 2, 4 or 8 bytes, and its jumps are below `2³²` in size.
+The builder is not part of the specification, and needs no trust: the machine runs `Instr`s, and
+the transpiler is proved correct through what `mk` builds. Were it to set a flag wrongly, nothing
+false would follow; the proofs about the instructions it builds would fail.
 -/
 
 namespace Zisk
@@ -98,11 +102,14 @@ def Dst.Valid : Dst → Prop
   | .mem addr => addr < 2 ^ 33
   | .ind off => off.natAbs < 2 ^ 32
 
-instance (a : SrcA) : Decidable a.Valid := by cases a <;> unfold SrcA.Valid <;> infer_instance
+/-- Whether a source of `a` is valid is decidable. -/
+instance SrcA.decidableValid (a : SrcA) : Decidable a.Valid := by cases a <;> unfold SrcA.Valid <;> infer_instance
 
-instance (b : SrcB) : Decidable b.Valid := by cases b <;> unfold SrcB.Valid <;> infer_instance
+/-- Whether a source of `b` is valid is decidable. -/
+instance SrcB.decidableValid (b : SrcB) : Decidable b.Valid := by cases b <;> unfold SrcB.Valid <;> infer_instance
 
-instance (d : Dst) : Decidable d.Valid := by cases d <;> unfold Dst.Valid <;> infer_instance
+/-- Whether a destination is valid is decidable. -/
+instance Dst.decidableValid (d : Dst) : Decidable d.Valid := by cases d <;> unfold Dst.Valid <;> infer_instance
 
 /-- An immediate `a` below `2⁶⁴` is valid. -/
 lemma SrcA.valid_imm {v : ℕ} (h : v < 2 ^ 64) : (SrcA.imm v).Valid := h
