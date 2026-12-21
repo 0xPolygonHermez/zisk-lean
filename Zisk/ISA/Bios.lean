@@ -1,4 +1,4 @@
-import Zisk.ISA.Builder
+import Zisk.ISA.InstrBuilder
 import Zisk.ISA.Machine
 
 /-!
@@ -58,48 +58,49 @@ def ECALL_HANDLER_ADDR : ℕ := BIOS_RETURN_ADDR + 4 * 9
 /-- The BIOS's instructions at their addresses, for a program starting at `entry`. -/
 def bios (entry : ℕ) : List (ℕ × Instr) :=
   [ -- skip the end instruction
-    (BOOT_ADDR, mk OP_COPYB (.imm 0) (.imm 0) .none 8 8),
+    (BOOT_ADDR, instr OP_COPYB (.imm 0) (.imm 0) .none 8 8),
     -- the end: `c := 0`, and the run stays here
-    (END_PC_ADDR, mk OP_COPYB (.imm 0) (.imm 0) .none 0 0),
+    (END_PC_ADDR, instr OP_COPYB (.imm 0) (.imm 0) .none 0 0),
     -- `mem[ARCH_ID_CSR_ADDR] := ARCH_ID_ZISK`
-    (ENTRY_EXIT_JMP_ADDR, mk OP_COPYB (.imm 0) (.imm ARCH_ID_ZISK) (.mem ARCH_ID_CSR_ADDR) 4 4),
+    (ENTRY_EXIT_JMP_ADDR, instr OP_COPYB (.imm 0) (.imm ARCH_ID_ZISK) (.mem ARCH_ID_CSR_ADDR) 4 4),
     -- `mem[MTVEC_ADDR] := ECALL_HANDLER_ADDR`
     (ENTRY_EXIT_JMP_ADDR + 4,
-      mk OP_COPYB (.imm 0) (.imm ECALL_HANDLER_ADDR) (.mem MTVEC_ADDR) 4 4),
+      instr OP_COPYB (.imm 0) (.imm ECALL_HANDLER_ADDR) (.mem MTVEC_ADDR) 4 4),
     -- `r10 := INPUT_ADDR`
-    (ENTRY_EXIT_JMP_ADDR + 8, mk OP_COPYB (.imm 0) (.imm INPUT_ADDR) (.reg 10) 0 4),
+    (ENTRY_EXIT_JMP_ADDR + 8, instr OP_COPYB (.imm 0) (.imm INPUT_ADDR) (.reg 10) 0 4),
     -- `r11 := OUTPUT_ADDR`
-    (ENTRY_EXIT_JMP_ADDR + 12, mk OP_COPYB (.imm 0) (.imm OUTPUT_ADDR) (.reg 11) 0 4),
+    (ENTRY_EXIT_JMP_ADDR + 12, instr OP_COPYB (.imm 0) (.imm OUTPUT_ADDR) (.reg 11) 0 4),
     -- call the program: `r1 := BIOS_RETURN_ADDR`, the address after this one, and jump to `entry`
     (ENTRY_EXIT_JMP_ADDR + 16,
-      mk OP_COPYB (.imm 0) (.imm entry) (.reg 1) 0 4 (setPc := true) (storePc := true)),
+      instr OP_COPYB (.imm 0) (.imm entry) (.reg 1) 0 4 (setPc := true) (storePc := true)),
     -- `r11 := 32`, the number of outputs
-    (BIOS_RETURN_ADDR, mk OP_COPYB (.imm 0) (.imm NUM_PUBLIC_OUTPUTS) (.reg 11) 0 4 (width := 4)),
+    (BIOS_RETURN_ADDR,
+      instr OP_COPYB (.imm 0) (.imm NUM_PUBLIC_OUTPUTS) (.reg 11) 0 4 (width := 4)),
     -- `r12 := 0`, the next output's index
-    (BIOS_RETURN_ADDR + 4, mk OP_COPYB (.imm 0) (.imm 0) (.reg 12) 0 4),
+    (BIOS_RETURN_ADDR + 4, instr OP_COPYB (.imm 0) (.imm 0) (.reg 12) 0 4),
     -- `r13 := OUTPUT_ADDR`, the next output's address
-    (BIOS_RETURN_ADDR + 8, mk OP_COPYB (.imm 0) (.imm OUTPUT_ADDR) (.reg 13) 0 4),
+    (BIOS_RETURN_ADDR + 8, instr OP_COPYB (.imm 0) (.imm OUTPUT_ADDR) (.reg 13) 0 4),
     -- all published, `r12 = r11`: jump to the end, 20 bytes on
-    (BIOS_RETURN_ADDR + 12, mk OP_EQ (.reg 11) (.reg 12) .none 20 4),
+    (BIOS_RETURN_ADDR + 12, instr OP_EQ (.reg 11) (.reg 12) .none 20 4),
     -- `c := mem[r13]`
-    (BIOS_RETURN_ADDR + 16, mk OP_COPYB (.reg 13) (.ind 0) .none 0 4 (width := 8)),
+    (BIOS_RETURN_ADDR + 16, instr OP_COPYB (.reg 13) (.ind 0) .none 0 4 (width := 8)),
     -- publish `c` as output `r12`
-    (BIOS_RETURN_ADDR + 20, mk OP_PUBOUT (.reg 12) .lastC .none 0 4),
+    (BIOS_RETURN_ADDR + 20, instr OP_PUBOUT (.reg 12) .lastC .none 0 4),
     -- `r13 := r13 + 8`
-    (BIOS_RETURN_ADDR + 24, mk OP_ADD (.reg 13) (.imm 8) (.reg 13) 0 4),
+    (BIOS_RETURN_ADDR + 24, instr OP_ADD (.reg 13) (.imm 8) (.reg 13) 0 4),
     -- `r12 := r12 + 1`, and back to the test, 16 bytes before
-    (BIOS_RETURN_ADDR + 28, mk OP_ADD (.reg 12) (.imm 1) (.reg 12) 4 (-16)),
+    (BIOS_RETURN_ADDR + 28, instr OP_ADD (.reg 12) (.imm 1) (.reg 12) 4 (-16)),
     -- end the run: jump to `END_PC_ADDR`
-    (BIOS_RETURN_ADDR + 32, mk OP_COPYB (.imm 0) (.imm END_PC_ADDR) .none 0 0 (setPc := true)),
+    (BIOS_RETURN_ADDR + 32, instr OP_COPYB (.imm 0) (.imm END_PC_ADDR) .none 0 0 (setPc := true)),
     -- the handler: the exit system call, `r17 = CAUSE_EXIT`, is 8 bytes on
-    (ECALL_HANDLER_ADDR, mk OP_EQ (.reg 17) (.imm CAUSE_EXIT) .none 8 4),
+    (ECALL_HANDLER_ADDR, instr OP_EQ (.reg 17) (.imm CAUSE_EXIT) .none 8 4),
     -- any other: return to `r1`, after the `ecall`
-    (ECALL_HANDLER_ADDR + 4, mk OP_COPYB (.imm 0) (.reg 1) .none 0 4 (setPc := true)),
+    (ECALL_HANDLER_ADDR + 4, instr OP_COPYB (.imm 0) (.reg 1) .none 0 4 (setPc := true)),
     -- exit with code 0, `r10 = 0`: publish the output and end, as on a return
     (ECALL_HANDLER_ADDR + 8,
-      mk OP_EQ (.reg 10) (.imm 0) .none ((BIOS_RETURN_ADDR : ℤ) - (ECALL_HANDLER_ADDR + 8)) 4),
+      instr OP_EQ (.reg 10) (.imm 0) .none ((BIOS_RETURN_ADDR : ℤ) - (ECALL_HANDLER_ADDR + 8)) 4),
     -- exit with another code: halt, with the code
-    (ECALL_HANDLER_ADDR + 12, mk OP_HALT (.reg 10) (.imm 0) .none 0 0)]
+    (ECALL_HANDLER_ADDR + 12, instr OP_HALT (.reg 10) (.imm 0) .none 0 0)]
 
 /-- The handler starts where the output's jump to the end leaves off. -/
 lemma ecall_handler_after_return : ECALL_HANDLER_ADDR = BIOS_RETURN_ADDR + 36 := rfl
@@ -113,10 +114,11 @@ theorem bios_valid {entry : ℕ} (h : entry < 2 ^ 64) : ∀ e ∈ bios entry, e.
   rcases he with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl <;> dsimp only <;>
   first
-    | exact mk_valid (hops _ (by simp)) (by decide) (by decide) (by decide) (by simp) (by decide)
+    | exact instr_valid (hops _ (by simp)) (by decide) (by decide) (by decide) (by simp) (by decide)
         (by decide)
     -- the call of the entry
-    | exact mk_valid (hops _ (by simp)) (by decide) h (by decide) (by simp) (by decide) (by decide)
+    | exact instr_valid (hops _ (by simp)) (by decide) h (by decide) (by simp) (by decide)
+        (by decide)
 
 /-! ## The Operations the BIOS Runs -/
 
@@ -178,8 +180,8 @@ lemma Program.HasBios.at {prog : Program} {entry : ℕ} (hb : prog.HasBios entry
   hb _ (List.getElem_mem hk)
 
 /-- One step of the BIOS: unfold the instruction and what it computes. -/
-local macro "bios_step" : tactic => `(tactic| simp [mk, nextPc, Instr.srcA, Instr.srcB, Instr.result,
-  Instr.flag, Instr.storeValue, Instr.store, Instr.storeRegs, bios_ops, opResult_eq, opFlag_eq,
+local macro "bios_step" : tactic => `(tactic| simp [instr, nextPc, Instr.srcA, Instr.srcB,
+  Instr.result, Instr.flag, Instr.storeValue, Instr.store, Instr.storeRegs, bios_ops, opResult_eq, opFlag_eq,
   opResult_add, opFlag_add, opResult_pubout, opFlag_pubout])
 
 /-- **The start.** Six steps from the boot, the run is at the program's entry, below `2³²`, with
@@ -452,7 +454,7 @@ theorem bios_exit_halt (hb : prog.HasBios entry) {t : ℕ}
   apply hno (t + 2) hn
   left
   rw [e2, a19]
-  simp [Instr.halts, mk]
+  simp [Instr.halts, instr]
   decide
 
 /-- **Any other system call.** From the handler, with `r17 ≠ 93`, the run returns to `r1` two steps
@@ -486,7 +488,7 @@ theorem bios_ecall_return (hb : prog.HasBios entry) {t : ℕ}
 
 /-- The instruction at `END_PC_ADDR`: a copy of 0 that stays there. -/
 lemma Program.HasBios.at_end (hb : prog.HasBios entry) :
-    prog.at (END_PC_ADDR : ℤ) = Zisk.mk OP_COPYB (.imm 0) (.imm 0) .none 0 0 := by
+    prog.at (END_PC_ADDR : ℤ) = Zisk.instr OP_COPYB (.imm 0) (.imm 0) .none 0 0 := by
   simpa [bios] using hb.at 1 (by simp [bios])
 
 /-- **The end.** From `END_PC_ADDR`, the run stays there. -/
@@ -499,7 +501,7 @@ theorem bios_end (hb : prog.HasBios entry) {n : ℕ}
   | succ j ih =>
     rw [← add_assoc, State.run]
     simp only [State.step, ih, a1]
-    simp [mk, nextPc]
+    simp [instr, nextPc]
 
 end Run
 

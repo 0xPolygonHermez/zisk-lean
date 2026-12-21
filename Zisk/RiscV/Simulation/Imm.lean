@@ -37,11 +37,11 @@ lemma State.step_immediateOp (prog : Program) (f : ℕ × ℕ) (z : State) (w op
   simp only [hat, immediateOp, regA, regDst, regVal]
   refine ⟨?_, ?_, ?_⟩
   -- the pc: no jump
-  · simp [nextPc, mk]
+  · simp [nextPc, instr]
   -- memory: no store to it
-  · split <;> split <;> simp [mk, Instr.store]
+  · split <;> split <;> simp [instr, Instr.store]
   -- the registers: `rd`, unless `x0`, from `rs1`, 0 for `x0`, and the immediate
-  · split <;> split <;> simp_all [mk, Instr.storeRegs, Instr.storeValue, Instr.result,
+  · split <;> split <;> simp_all [instr, Instr.storeRegs, Instr.storeValue, Instr.result,
       Instr.srcA, Instr.srcB]
 
 /-- A step of ZisK's run on the transpilation of an operation on one register
@@ -55,9 +55,9 @@ lemma State.step_singleSourceOp (prog : Program) (f : ℕ × ℕ) (z : State) (w
   unfold State.step
   simp only [hat, singleSourceOp, regB, regDst, regVal]
   refine ⟨?_, ?_, ?_⟩
-  · simp [nextPc, mk]
-  · split <;> split <;> simp [mk, Instr.store]
-  · split <;> split <;> simp_all [mk, Instr.storeRegs, Instr.storeValue, Instr.result,
+  · simp [nextPc, instr]
+  · split <;> split <;> simp [instr, Instr.store]
+  · split <;> split <;> simp_all [instr, Instr.storeRegs, Instr.storeValue, Instr.result,
       Instr.srcA, Instr.srcB]
 
 /-- A step of ZisK's run on the transpilation of `zext.h` (`zeroExtendH`): the pc 4 bytes on,
@@ -70,37 +70,37 @@ lemma State.step_zeroExtendH (prog : Program) (f : ℕ × ℕ) (z : State) (w : 
   unfold State.step
   simp only [hat, zeroExtendH, regA, regDst, regVal]
   refine ⟨?_, ?_, ?_⟩
-  · simp [nextPc, mk]
-  · split <;> split <;> simp [mk, Instr.store]
-  · split <;> split <;> simp_all (config := {decide := true}) [mk, Instr.storeRegs,
+  · simp [nextPc, instr]
+  · split <;> split <;> simp [instr, Instr.store]
+  · split <;> split <;> simp_all (config := {decide := true}) [instr, Instr.storeRegs,
       Instr.storeValue, Instr.result, Instr.srcA, Instr.srcB, OP_AND]
 
 /-- A step of ZisK's run on a copy of the immediate `v` to `rd` (`lui`, `auipc`): the pc 4 bytes
 on, memory as it was, and `rd`, if not `x0`, set to `v`. -/
 lemma State.step_copyImm (prog : Program) (f : ℕ × ℕ) (z : State) (w v : ℕ)
-    (hat : prog.at z.pc = mk OP_COPYB (.imm 0) (.imm v) (regDst (rd w)) 4 4) :
+    (hat : prog.at z.pc = instr OP_COPYB (.imm 0) (.imm v) (regDst (rd w)) 4 4) :
     (State.step prog f z).pc = z.pc + 4 ∧ (State.step prog f z).mem = z.mem ∧
     (State.step prog f z).regs = if rd w = 0 then z.regs else Function.update z.regs (rd w) v := by
   unfold State.step
   simp only [hat, regDst]
   refine ⟨?_, ?_, ?_⟩
-  · simp [nextPc, mk, Instr.flag, OP_COPYB, mainOps]
-  · split <;> simp [mk, Instr.store]
-  · split <;> simp_all [mk, Instr.storeRegs, Instr.storeValue, Instr.result, Instr.srcB, OP_COPYB,
-      mainOps, OP_FLAG]
+  · simp [nextPc, instr, Instr.flag, OP_COPYB, mainOps]
+  · split <;> simp [instr, Instr.store]
+  · split <;> simp_all [instr, Instr.storeRegs, Instr.storeValue, Instr.result, Instr.srcB,
+      OP_COPYB, mainOps, OP_FLAG]
 
 /-- A step of ZisK's run on an instruction that stores nothing (`nop`, `hint`): the pc 4 bytes on,
 memory and registers as they were. -/
 lemma State.step_flag (prog : Program) (f : ℕ × ℕ) (z : State) (a : SrcA) (v : ℕ)
-    (hat : prog.at z.pc = mk OP_FLAG a (.imm v) .none 4 4) :
+    (hat : prog.at z.pc = instr OP_FLAG a (.imm v) .none 4 4) :
     (State.step prog f z).pc = z.pc + 4 ∧ (State.step prog f z).mem = z.mem ∧
     (State.step prog f z).regs = z.regs := by
   unfold State.step
   simp only [hat]
   refine ⟨?_, ?_, ?_⟩
-  · simp [nextPc, mk, Instr.flag, OP_FLAG, mainOps]
-  · simp [mk, Instr.store]
-  · simp [mk, Instr.storeRegs]
+  · simp [nextPc, instr, Instr.flag, OP_FLAG, mainOps]
+  · simp [instr, Instr.store]
+  · simp [instr, Instr.storeRegs]
 
 end
 
@@ -256,7 +256,7 @@ theorem step_related_imm (op : IOp) (P : RvProgram) (prog : Program) (htr : Tran
     -- the transpilation is the operation, or, to `x0`, an instruction that stores nothing
     suffices h : prog.at (State.run prog input zfree t).pc =
         immediateOp w op.zop (immI w) ∨ (rd w = 0 ∧ ∃ (a : SrcA) (v : ℕ),
-          prog.at (State.run prog input zfree t).pc = mk OP_FLAG a (.imm v) .none 4 4) by
+          prog.at (State.run prog input zfree t).pc = instr OP_FLAG a (.imm v) .none 4 4) by
       rcases h with hat | ⟨h0, a, v, hat⟩
       · obtain ⟨ha, hb, hc⟩ := State.step_immediateOp prog (zfree t) _ w _ _
           (by cases op <;> decide) hat

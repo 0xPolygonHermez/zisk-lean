@@ -147,11 +147,11 @@ lemma State.step_registerOp (prog : Program) (f : ℕ × ℕ) (z : State) (w op 
   simp only [hat, registerOp, regA, regB, regDst, regVal]
   refine ⟨?_, ?_, ?_⟩
   -- the pc: no jump
-  · simp [nextPc, mk]
+  · simp [nextPc, instr]
   -- memory: no store to it
-  · split <;> split <;> split <;> simp [mk, Instr.store]
+  · split <;> split <;> split <;> simp [instr, Instr.store]
   -- the registers: `rd`, unless `x0`, from `rs1` and `rs2`, each 0 for `x0`
-  · split <;> split <;> split <;> simp_all [mk, Instr.storeRegs, Instr.storeValue, Instr.result,
+  · split <;> split <;> split <;> simp_all [instr, Instr.storeRegs, Instr.storeValue, Instr.result,
       Instr.srcA, Instr.srcB]
 
 /-- A step of ZisK's run on the transpilation of a branch (`branchOp`), comparing with an
@@ -167,19 +167,19 @@ lemma State.step_branchOp (prog : Program) (f : ℕ × ℕ) (z : State) (w op : 
     (State.step prog f z).mem = z.mem ∧ (State.step prog f z).regs = z.regs := by
   unfold State.step
   simp only [hat]
-  have hx : (mk op (regA (rs1 w)) (regB (rs2 w)) .none 4 (immB w)).external = true ∧
-      (mk op (regA (rs1 w)) (regB (rs2 w)) .none (immB w) 4).external = true := by
-    simp [mk, hext]
+  have hx : (instr op (regA (rs1 w)) (regB (rs2 w)) .none 4 (immB w)).external = true ∧
+      (instr op (regA (rs1 w)) (regB (rs2 w)) .none (immB w) 4).external = true := by
+    simp [instr, hext]
   refine ⟨?_, ?_, ?_⟩
   -- the pc: the offset if the branch is taken, 4 bytes on otherwise
   · rcases Nat.le_one_iff_eq_zero_or_eq_one.1 hflag with h | h <;>
     cases neg <;>
     · simp only [branchOp, nextPc, Instr.flag, hx, ite_true]
-      simp only [mk, regA, regB, regVal] at h ⊢
+      simp only [instr, regA, regB, regVal] at h ⊢
       split_ifs at h ⊢ <;> simp_all [Instr.srcA, Instr.srcB]
   -- memory and registers: no store
-  · cases neg <;> simp [branchOp, mk, Instr.store]
-  · cases neg <;> simp [branchOp, mk, Instr.storeRegs]
+  · cases neg <;> simp [branchOp, instr, Instr.store]
+  · cases neg <;> simp [branchOp, instr, Instr.storeRegs]
 
 /-- A step of ZisK's run on the transpilation of `jal`: the pc to the offset, memory as it was,
 and `rd`, if not `x0`, set to the return address, 4 bytes on. -/
@@ -192,11 +192,11 @@ lemma State.step_jal (prog : Program) (f : ℕ × ℕ) (z : State) (w : ℕ)
   simp only [hat, jal, regDst]
   refine ⟨?_, ?_, ?_⟩
   -- the pc: to the offset, as the flag is 1
-  · simp [nextPc, mk, Instr.flag, OP_FLAG, mainOps]
+  · simp [nextPc, instr, Instr.flag, OP_FLAG, mainOps]
   -- memory: no store to it
-  · split <;> simp [mk, Instr.store]
+  · split <;> simp [instr, Instr.store]
   -- the registers: `rd`, unless `x0`, to the return address
-  · split <;> simp [mk, Instr.storeRegs, Instr.storeValue]
+  · split <;> simp [instr, Instr.storeRegs, Instr.storeValue]
     congr 1
     omega
 
@@ -213,13 +213,13 @@ lemma State.step_loadOp (prog : Program) (f : ℕ × ℕ) (z : State) (w op widt
   simp only [hat]
   refine ⟨?_, ?_, ?_⟩
   -- the pc: no jump
-  · simp [nextPc, loadOp, mk]
+  · simp [nextPc, loadOp, instr]
   -- memory: no store to it
   · simp only [loadOp, regDst]
-    split <;> simp [mk, Instr.store]
+    split <;> simp [instr, Instr.store]
   -- the registers: `rd`, unless `x0`, from what it reads
   · simp only [loadOp, regA, regDst, regVal]
-    split <;> split <;> simp_all [mk, Instr.storeRegs, Instr.storeValue, Instr.srcA, Instr.srcB]
+    split <;> split <;> simp_all [instr, Instr.storeRegs, Instr.storeValue, Instr.srcA, Instr.srcB]
 
 /-- A step of ZisK's run on the transpilation of a store (`storeOp`): the pc 4 bytes on, the
 registers as they were, and memory with `rs2`'s low `width` bytes written from `rs1` plus the
@@ -233,11 +233,11 @@ lemma State.step_storeOp (prog : Program) (f : ℕ × ℕ) (z : State) (w width 
   unfold State.step
   simp only [hat]
   refine ⟨?_, ?_, ?_⟩
-  · simp [nextPc, storeOp, mk, Instr.flag, OP_COPYB, mainOps]
+  · simp [nextPc, storeOp, instr, Instr.flag, OP_COPYB, mainOps]
   · simp only [storeOp, regA, regB, regVal]
-    split <;> split <;> simp_all [mk, Instr.store, Instr.storeValue, Instr.result, Instr.srcA,
+    split <;> split <;> simp_all [instr, Instr.store, Instr.storeValue, Instr.result, Instr.srcA,
       Instr.srcB, OP_COPYB, mainOps, OP_FLAG]
-  · simp [storeOp, mk, Instr.storeRegs]
+  · simp [storeOp, instr, Instr.storeRegs]
 end
 
 /-! ## The Register Operations -/
@@ -697,11 +697,11 @@ lemma State.step_zextRs1 (prog : Program) (f : ℕ × ℕ) (z : State) (w : ℕ)
   simp only [hat, zextRs1, regA, regVal]
   refine ⟨?_, ?_, ?_⟩
   -- the pc: no jump but the one to the second step
-  · simp [nextPc, mk]
+  · simp [nextPc, instr]
   -- memory: no store to it
-  · split <;> simp [mk, Instr.store]
+  · split <;> simp [instr, Instr.store]
   -- the registers: the scratch register
-  · split <;> simp_all [mk, Instr.storeRegs, Instr.storeValue, Instr.result, Instr.srcA,
+  · split <;> simp_all [instr, Instr.storeRegs, Instr.storeValue, Instr.result, Instr.srcA,
       Instr.srcB, mainOps, OP_AND, OP_FLAG, OP_COPYB, OP_FCALL_PARAM, OP_FCALL, OP_FCALL_GET,
       OP_HALT]
 
@@ -718,9 +718,9 @@ lemma State.step_uwSecond (prog : Program) (f : ℕ × ℕ) (z : State) {op : RO
       regVal, ROp.zop, reduceCtorEq, ↓reduceIte] <;>
     refine ⟨?_, ?_, ?_⟩ <;>
     first
-    | (simp [nextPc, mk]; done)
-    | (split <;> split <;> simp [mk, Instr.store]; done)
-    | (split <;> split <;> simp_all [mk, Instr.storeRegs, Instr.storeValue, Instr.result,
+    | (simp [nextPc, instr]; done)
+    | (split <;> split <;> simp [instr, Instr.store]; done)
+    | (split <;> split <;> simp_all [instr, Instr.storeRegs, Instr.storeValue, Instr.result,
         Instr.srcA, Instr.srcB, mainOps, OP_ADD, OP_SH1ADD, OP_SH2ADD, OP_SH3ADD, OP_FLAG,
         OP_COPYB, OP_FCALL_PARAM, OP_FCALL, OP_FCALL_GET, OP_HALT, SCRATCH_REG])
 
@@ -902,7 +902,7 @@ def jalrTarget (x : BitVec 64) (w : ℕ) : ℕ := u64 (x.toNat + immI w) / 2 * 2
 cut to 32 bits, plus the offset; memory as it was; `rd`, if not `x0`, set to the return address,
 4 bytes on; and the result `rs1`, bit 0 cleared. -/
 lemma State.step_jalrOne (prog : Program) (f : ℕ × ℕ) (z : State) (w : ℕ)
-    (hat : prog.at z.pc = mk OP_AND (.imm JALR_MASK) (regB (rs1 w)) (regDst (rd w)) (immI w) 4
+    (hat : prog.at z.pc = instr OP_AND (.imm JALR_MASK) (regB (rs1 w)) (regDst (rd w)) (immI w) 4
       (setPc := true) (storePc := true)) :
     (State.step prog f z).pc =
       ((opResult OP_AND JALR_MASK (regVal z.regs (rs1 w)) % 2 ^ 32 : ℕ) : ℤ) + immI w ∧
@@ -914,39 +914,39 @@ lemma State.step_jalrOne (prog : Program) (f : ℕ × ℕ) (z : State) (w : ℕ)
   simp only [hat, regB, regDst, regVal]
   refine ⟨?_, ?_, ?_, ?_⟩
   -- the pc: to the target, as `AND` sets no flag
-  · split <;> split <;> simp [nextPc, mk, Instr.flag, Instr.result, Instr.srcA, Instr.srcB,
+  · split <;> split <;> simp [nextPc, instr, Instr.flag, Instr.result, Instr.srcA, Instr.srcB,
       opFlag_14, mainOps, OP_AND, OP_FLAG, OP_COPYB, OP_FCALL_PARAM, OP_FCALL, OP_FCALL_GET,
       OP_HALT]
   -- memory: no store to it
-  · split <;> split <;> simp [mk, Instr.store]
+  · split <;> split <;> simp [instr, Instr.store]
   -- the registers: `rd`, unless `x0`, to the return address
-  · split <;> split <;> simp [mk, Instr.storeRegs, Instr.storeValue]
+  · split <;> split <;> simp [instr, Instr.storeRegs, Instr.storeValue]
     all_goals (congr 1; omega)
   -- the result: `rs1` with bit 0 cleared
-  · by_cases h0 : rs1 w = 0 <;> simp [h0, mk, Instr.result, Instr.srcA, Instr.srcB, mainOps,
+  · by_cases h0 : rs1 w = 0 <;> simp [h0, instr, Instr.result, Instr.srcA, Instr.srcB, mainOps,
       OP_AND, OP_FLAG, OP_COPYB, OP_FCALL_PARAM, OP_FCALL, OP_FCALL_GET, OP_HALT]
 
 /-- A step of ZisK's run on `jalr`'s first step, for an odd offset: the pc by the jump, memory and
 registers as they were, and the result `rs1` plus the offset. -/
 lemma State.step_jalrFirst (prog : Program) (f : ℕ × ℕ) (z : State) (w : ℕ) (j : ℤ)
-    (hat : prog.at z.pc = mk OP_ADD (.imm (u64 (immI w))) (regB (rs1 w)) .none j j) :
+    (hat : prog.at z.pc = instr OP_ADD (.imm (u64 (immI w))) (regB (rs1 w)) .none j j) :
     (State.step prog f z).pc = z.pc + j ∧ (State.step prog f z).mem = z.mem ∧
     (State.step prog f z).regs = z.regs ∧
     (State.step prog f z).c = opResult OP_ADD (u64 (immI w)) (regVal z.regs (rs1 w)) := by
   unfold State.step
   simp only [hat, regB, regVal]
   refine ⟨?_, ?_, ?_, ?_⟩
-  · simp [nextPc, mk]
-  · split <;> simp [mk, Instr.store]
-  · split <;> simp [mk, Instr.storeRegs]
-  · split <;> simp_all [mk, Instr.result, Instr.srcA, Instr.srcB, mainOps, OP_ADD, OP_FLAG,
+  · simp [nextPc, instr]
+  · split <;> simp [instr, Instr.store]
+  · split <;> simp [instr, Instr.storeRegs]
+  · split <;> simp_all [instr, Instr.result, Instr.srcA, Instr.srcB, mainOps, OP_ADD, OP_FLAG,
       OP_COPYB, OP_FCALL_PARAM, OP_FCALL, OP_FCALL_GET, OP_HALT]
 
 /-- A step of ZisK's run on `jalr`'s second step: the pc to the last result, bit 0 cleared, cut to
 32 bits; memory as it was; `rd`, if not `x0`, set to the return address, the jump on; and the
 result the last one, bit 0 cleared. -/
 lemma State.step_jalrSecond (prog : Program) (f : ℕ × ℕ) (z : State) (w : ℕ) (j : ℤ)
-    (hat : prog.at z.pc = mk OP_AND (.imm JALR_MASK) .lastC (regDst (rd w)) 0 j (setPc := true)
+    (hat : prog.at z.pc = instr OP_AND (.imm JALR_MASK) .lastC (regDst (rd w)) 0 j (setPc := true)
       (storePc := true)) :
     (State.step prog f z).pc = ((opResult OP_AND JALR_MASK z.c % 2 ^ 32 : ℕ) : ℤ) ∧
     (State.step prog f z).mem = z.mem ∧
@@ -956,11 +956,11 @@ lemma State.step_jalrSecond (prog : Program) (f : ℕ × ℕ) (z : State) (w : �
   unfold State.step
   simp only [hat, regDst]
   refine ⟨?_, ?_, ?_, ?_⟩
-  · simp [nextPc, mk, Instr.flag, Instr.result, Instr.srcA, Instr.srcB, opFlag_14, mainOps,
+  · simp [nextPc, instr, Instr.flag, Instr.result, Instr.srcA, Instr.srcB, opFlag_14, mainOps,
       OP_AND, OP_FLAG, OP_COPYB, OP_FCALL_PARAM, OP_FCALL, OP_FCALL_GET, OP_HALT]
-  · split <;> simp [mk, Instr.store]
-  · split <;> simp [mk, Instr.storeRegs, Instr.storeValue]
-  · simp [mk, Instr.result, Instr.srcA, Instr.srcB, mainOps, OP_AND, OP_FLAG, OP_COPYB,
+  · split <;> simp [instr, Instr.store]
+  · split <;> simp [instr, Instr.storeRegs, Instr.storeValue]
+  · simp [instr, Instr.result, Instr.srcA, Instr.srcB, mainOps, OP_AND, OP_FLAG, OP_COPYB,
       OP_FCALL_PARAM, OP_FCALL, OP_FCALL_GET, OP_HALT]
 
 /-- The model's sum of a value and a sign-extended offset: the sum modulo `2⁶⁴`. -/
@@ -1077,7 +1077,7 @@ theorem step_related_jalr (P : RvProgram) (prog : Program) (htr : Translates P p
     -- an even offset: one step, the target from `rs1`, cut to 32 bits, plus the offset
     · rw [ite_eq_left hev] at hl ⊢
       have hat : prog.at (State.run prog input zfree t).pc =
-          mk OP_AND (.imm JALR_MASK) (regB (rs1 w)) (regDst (rd w)) (immI w) 4 (setPc := true)
+          instr OP_AND (.imm JALR_MASK) (regB (rs1 w)) (regDst (rd w)) (immI w) 4 (setPc := true)
             (storePc := true) := by
         rw [hzpc, prog.at_natCast_int]
         exact hl _ (List.mem_singleton_self _)
@@ -1086,7 +1086,7 @@ theorem step_related_jalr (P : RvProgram) (prog : Program) (htr : Translates P p
         State.step prog (zfree t) (State.run prog input zfree t) := rfl
       -- ZisK jumps from a result below `2³²`, and lands below `2³²`
       obtain ⟨hn, hland⟩ := hjumps t (by omega)
-      have hX := hn (by simp [hat, mk])
+      have hX := hn (by simp [hat, instr])
       rw [hrun, hzc, hval _ hrs1l, opResult_and_mask] at hX
       rw [hrun, hzpc', hval _ hrs1l, opResult_and_mask] at hland
       rw [hrun]
@@ -1107,14 +1107,14 @@ theorem step_related_jalr (P : RvProgram) (prog : Program) (htr : Translates P p
       have hl2 := hl _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))
       dsimp only at hl1 hl2
       have hat1 : prog.at (State.run prog input zfree t).pc =
-          mk OP_ADD (.imm (u64 (immI w))) (regB (rs1 w)) .none ((ia : ℤ) - (s.regs .PC).toNat)
+          instr OP_ADD (.imm (u64 (immI w))) (regB (rs1 w)) .none ((ia : ℤ) - (s.regs .PC).toNat)
             ((ia : ℤ) - (s.regs .PC).toNat) := by
         rw [hzpc, prog.at_natCast_int]; exact hl1
       obtain ⟨hz1pc, hz1mem, hz1regs, hz1c⟩ := State.step_jalrFirst prog (zfree t) _ w _ hat1
       generalize hz1 : State.step prog (zfree t) (State.run prog input zfree t) = z1
         at hz1pc hz1mem hz1regs hz1c
       have hz1pc' : z1.pc = (ia : ℤ) := by rw [hz1pc, hzpc]; ring
-      have hat2 : prog.at z1.pc = mk OP_AND (.imm JALR_MASK) .lastC (regDst (rd w)) 0
+      have hat2 : prog.at z1.pc = instr OP_AND (.imm JALR_MASK) .lastC (regDst (rd w)) 0
           ((s.regs .PC).toNat + 4 - ia) (setPc := true) (storePc := true) := by
         rw [hz1pc', prog.at_natCast_int]; exact hl2
       obtain ⟨hz2pc, hz2mem, hz2regs, hz2c⟩ :=
@@ -1135,7 +1135,7 @@ theorem step_related_jalr (P : RvProgram) (prog : Program) (htr : Translates P p
         rfl
       have hlt : jalrTarget (s.x (rs1 w)) w < 2 ^ 32 := by
         have h : (State.run prog input zfree (t + 2)).c < 2 ^ 32 :=
-          (hjumps (t + 1) (by omega)).1 (by simp [hrun1, hat2, mk])
+          (hjumps (t + 1) (by omega)).1 (by simp [hrun1, hat2, instr])
         rwa [hrun, hz2c, hz1c, hval _ hrs1l, opResult_add_u64, hT] at h
       rw [hrun]
       refine ⟨hz2mem.trans hz1mem, ?_, ?_⟩
@@ -1250,7 +1250,7 @@ lemma loadOp_result (w : ℕ) (op : LOp) (a : ℕ) (v : BitVec (8 * op.sail.2)) 
   have hr : ∀ op' width', (loadOp w op' width').result a v.toNat =
       if op' ∉ mainOps then opResult op' a v.toNat else if op' = OP_FLAG then 0 else v.toNat := by
     intro op' width'
-    simp [loadOp, mk, Instr.result]
+    simp [loadOp, instr, Instr.result]
   rw [hr]
   cases op
   -- the signed loads: ZisK's sign extensions
@@ -1361,21 +1361,21 @@ lemma accesses_loadOp (z : State) (f : ℕ × ℕ) (w op width : ℕ) :
     Instr.accesses (loadOp w op width) z f = [(indAddr (regVal z.regs (rs1 w)) (immI w), width)] := by
   unfold Instr.accesses Instr.writes
   simp only [loadOp, regA, regDst, regVal]
-  split <;> split <;> simp_all [mk, Instr.srcA]
+  split <;> split <;> simp_all [instr, Instr.srcA]
 
 /-- The memory accesses of ZisK's store: its `width` bytes from `rs1` plus the offset. -/
 lemma accesses_storeOp (z : State) (f : ℕ × ℕ) (w width : ℕ) :
     Instr.accesses (storeOp w width) z f = [(indAddr (regVal z.regs (rs1 w)) (immS w), width)] := by
   unfold Instr.accesses Instr.writes
   simp only [storeOp, regA, regB, regVal]
-  split <;> split <;> simp_all [mk, Instr.srcA]
+  split <;> split <;> simp_all [instr, Instr.srcA]
 
 /-- The memory write of ZisK's store: its `width` bytes from `rs1` plus the offset. -/
 lemma writes_storeOp (z : State) (f : ℕ × ℕ) (w width : ℕ) :
     Instr.writes (storeOp w width) z f = [(indAddr (regVal z.regs (rs1 w)) (immS w), width)] := by
   unfold Instr.writes
   simp only [storeOp, regA, regB, regVal]
-  split <;> split <;> simp_all [mk, Instr.srcA]
+  split <;> split <;> simp_all [instr, Instr.srcA]
 
 /-! ### The Loads -/
 

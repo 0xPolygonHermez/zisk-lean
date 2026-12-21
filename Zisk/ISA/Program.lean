@@ -76,9 +76,7 @@ def Program.dataByte (prog : Program) (a : ℕ) : ℕ :=
   | some (b, v) => v / 256 ^ (a - b) % 256
   | none => 0
 
-/-- The instruction at `pc`: the program's there, or the fallback. The machine looks `pc` up as
-an integer; the lookup is the same for any type the addresses map into, such as the field elements
-the AIRs hold. -/
+/-- The instruction at `pc`. -/
 def Program.at {R : Type*} [NatCast R] [DecidableEq R] (prog : Program) (pc : R) : Instr :=
   match (List.range prog.size).find? (fun r => decide ((prog.addr r : R) = pc)) with
   | some r => prog.instr r
@@ -102,9 +100,8 @@ structure Program.Valid (prog : Program) : Prop where
   data : ∀ d ∈ prog.data, d.Valid
   /-- No two words of the data share an address. -/
   dataAddr : (prog.dataWords.map Prod.fst).Nodup
-  /-- An instruction that stores its return address `pc + jmp2` is at an address below `2³²`, and
-  the return address is below `2³²` too. -/
-  storePc : ∀ r < prog.size, (prog.instr r).storePc = true → prog.addr r < 2 ^ 32 ∧
+  /-- An instruction that stores its return address `pc + jmp2` stores one below `2³²`. -/
+  storePc : ∀ r < prog.size, (prog.instr r).storePc = true →
     0 ≤ (prog.addr r : ℤ) + (prog.instr r).jmp2 ∧ (prog.addr r : ℤ) + (prog.instr r).jmp2 < 2 ^ 32
 
 variable {R : Type*} [NatCast R] [DecidableEq R]
@@ -168,5 +165,33 @@ lemma Program.addr_of_halts_false (prog : Program) {pc : R}
   · rename_i r hr
     exact ⟨r, List.mem_range.1 (List.mem_of_find?_eq_some hr), by simpa using List.find?_some hr⟩
   · simp [Instr.fallback, Instr.halts] at h
+
+/-! ## Programs as Lists -/
+
+/-- The instruction programs fall back to where there is none, a `HALT`. -/
+instance : Inhabited Instr := ⟨Instr.fallback⟩
+
+/-- A program from its instructions at their addresses, and its data. -/
+def Program.ofList (l : List (ℕ × Instr)) (data : List DataRow := []) : Program where
+  size := l.length
+  addr r := (l.getD r (0, default)).1
+  instr r := (l.getD r (0, default)).2
+  data := data
+
+/-- The instruction at the address `pc` -/
+def Program.atNat (prog : Program) (pc : ℕ) : Instr :=
+  match (List.range prog.size).find? (fun r => decide (prog.addr r = pc)) with
+  | some r => prog.instr r
+  | none => Instr.fallback
+
+/-- The instruction at a natural number, as an integer, is the one at that natural number. -/
+lemma Program.at_natCast_int (prog : Program) (pc : ℕ) : prog.at (pc : ℤ) = prog.atNat pc := by
+  have h : (List.range prog.size).find? (fun r => decide ((prog.addr r : ℤ) = pc)) =
+      (List.range prog.size).find? (fun r => decide (prog.addr r = pc)) := by
+    apply List.find?_congr
+    intro r _
+    simp only [Nat.cast_inj]
+  unfold Program.at Program.atNat
+  rw [h]
 
 end Zisk

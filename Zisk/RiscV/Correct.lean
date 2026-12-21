@@ -1,7 +1,6 @@
 import Zisk.RiscV.Simulation.Imm
 import Zisk.RiscV.Transpiler.ElfFile
 import Zisk.Correct
-import Zisk.Programs.Run
 
 /-!
 # From an Accepted Proof to a RISC-V Run
@@ -255,10 +254,10 @@ lemma State.step_ecall (prog : Program) (f : ℕ × ℕ) (z : State) (hat : prog
   unfold State.step
   simp only [hat, ecall, regDst]
   refine ⟨?_, ?_, ?_⟩
-  · simp [nextPc, mk, Instr.flag, Instr.result, Instr.srcB, OP_COPYB, mainOps, OP_FLAG,
+  · simp [nextPc, instr, Instr.flag, Instr.result, Instr.srcB, OP_COPYB, mainOps, OP_FLAG,
       ECALL_HANDLER_ADDR, BIOS_RETURN_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR]
-  · simp [mk, Instr.store]
-  · simp [mk, Instr.storeRegs, Instr.storeValue]
+  · simp [instr, Instr.store]
+  · simp [instr, Instr.storeRegs, Instr.storeValue]
     congr 1
     omega
 
@@ -443,7 +442,7 @@ lemma inRegionsUntil_of_end {prog : Program} {entry : ℕ} (hb : prog.HasBios en
   · exact h k hk
   · obtain ⟨j, rfl⟩ : ∃ j, k = n + j := ⟨k - n, by omega⟩
     rw [bios_end hb hend j, hb.at_end]
-    simp [Instr.accesses, Instr.writes, mk]
+    simp [Instr.accesses, Instr.writes, instr]
 
 variable {p : ℕ}
 
@@ -463,7 +462,7 @@ lemma writesOutput_public {prog : Program} {entry : ℕ} (hb : prog.HasBios entr
     exact h2
   · obtain ⟨j, rfl⟩ : ∃ j, k = n + j := ⟨k - n, by omega⟩
     rw [← hs, bios_end hb hend j, hb.at_end] at hop
-    simp [mk, OP_COPYB, OP_PUBOUT] at hop
+    simp [instr, OP_COPYB, OP_PUBOUT] at hop
 
 open Classical in
 /-- **The simulated run.** Along the machine's run that ZisK's run simulates, from a state related
@@ -498,7 +497,7 @@ theorem simulate_spec (P : RvProgram) (prog : Program) (htr : Translates P prog)
     by_cases hT : T < n
     · exact Bool.eq_false_iff.2 fun h => hnf T hT (.inl h)
     · rw [hendT T (by omega), hb.at_end]
-      simp [Instr.halts, mk, OP_COPYB, OP_HALT]
+      simp [Instr.halts, instr, OP_COPYB, OP_HALT]
   -- a step of the machine from a running state is `step`, matched as `simulate` says
   have hsucc : ∀ k, sim (k + 1) = ((step RA0 (fiOf zfree (sim k).2) pick (sim k).1).2,
       if Related (step RA0 (fiOf zfree (sim k).2) pick (sim k).1).2

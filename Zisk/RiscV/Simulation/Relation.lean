@@ -163,7 +163,7 @@ theorem jumpsUntil_of_run {P : RvProgram} {prog : Program} (htr : Translates P p
   · obtain ⟨j, rfl⟩ : ∃ j, k = n + j := ⟨k - n, by omega⟩
     refine ⟨fun h => ?_, ?_⟩
     · rw [hstay, hat] at h
-      simp [mk] at h
+      simp [instr] at h
     · rw [show n + j + 1 = n + (j + 1) by ring, hstay]
       exact hendv
 

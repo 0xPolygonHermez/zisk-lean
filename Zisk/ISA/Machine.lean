@@ -59,7 +59,7 @@ def Instr.srcA (ins : Instr) (c : ℕ) (mem regs : ℕ → ℕ) : ℕ :=
   if ins.aSrcImm then ins.aImm else if ins.aSrcMem then load8 mem ins.aImm
   else if ins.aSrcReg then regs ins.aImm else c
 
-/-- The byte address `a + offset` of an indirect access. -/
+/-- The address of an indirect access. -/
 def indAddr (a : ℕ) (offset : ℤ) : ℕ := ((a : ℤ) + offset).toNat
 
 /-- The source of operand `b`. -/
@@ -68,8 +68,7 @@ def Instr.srcB (ins : Instr) (a c : ℕ) (mem regs : ℕ → ℕ) : ℕ :=
   else if ins.bSrcReg then regs ins.bImm
   else if ins.bSrcInd then loadN mem (indAddr a ins.bIndOffset) ins.indWidth else c
 
-/-- The result of the instruction. The free-input calls run as `COPYB`. `HALT` stops
-the run with an error, which no accepted proof shows (`NoFail`). -/
+/-- The result of the instruction. -/
 def Instr.result (ins : Instr) (a b : ℕ) : ℕ :=
   if ins.external then opResult ins.op a b else if ins.op = OP_FLAG then 0 else b
 
@@ -103,8 +102,7 @@ lemma Instr.flag_le_one (ins : Instr) (a b : ℕ) : ins.flag a b ≤ 1 := by
   · omega
   · omega
 
-/-- From an address below `2³²`, with jumps below `2³²` in size and a flag of 0 or 1, the next
-program counter is within `2³⁵` of 0. -/
+/-- The next program counter is within bounds, given bounds on the current program counter, jumps, and flag. -/
 lemma nextPc_bound (ins : Instr) {pc : ℤ} (c : ℕ) {flag : ℕ} (h0 : 0 ≤ pc) (h1 : pc < 2 ^ 32)
     (hj1 : ins.jmp1.natAbs < 2 ^ 32) (hj2 : ins.jmp2.natAbs < 2 ^ 32) (hf : flag ≤ 1) :
     -2 ^ 35 < nextPc ins pc c flag ∧ nextPc ins pc c flag < 2 ^ 35 := by
@@ -113,8 +111,8 @@ lemma nextPc_bound (ins : Instr) {pc : ℤ} (c : ℕ) {flag : ℕ} (h0 : 0 ≤ p
   rcases Nat.le_one_iff_eq_zero_or_eq_one.1 hf with rfl | rfl <;>
     cases ins.setPc <;> simp <;> omega
 
-/-- One step, whose loads of `a` and `b` see the free values `f`: run the instruction at `pc` on
-its operands, store its result if it does, and move to the next instruction with its result. -/
+/-- One step: run the instruction at `pc` on its operands, store its result if it does, and move to the next
+instruction with its result. -/
 def State.step (prog : Program) (f : ℕ × ℕ) (s : State) : State :=
   let ins := prog.at s.pc
   let a := ins.srcA s.c (withFree s.mem f.1) s.regs
@@ -123,23 +121,19 @@ def State.step (prog : Program) (f : ℕ × ℕ) (s : State) : State :=
   let v := ins.storeValue s.pc.toNat c
   ⟨nextPc ins s.pc c (ins.flag a b), c, ins.store a s.mem v, ins.storeRegs s.regs v⟩
 
-/-- From an address below `2³²`, a step of a program of valid instructions moves the program
-counter to within `2³⁵` of 0. -/
+/-- A step of a program of valid instructions moves the program counter to within bounds. -/
 lemma State.step_pc_bound (prog : Program) (hins : ∀ r < prog.size, (prog.instr r).Valid)
     (f : ℕ × ℕ) {s : State} (h0 : 0 ≤ s.pc) (h1 : s.pc < 2 ^ 32) :
     -2 ^ 35 < (State.step prog f s).pc ∧ (State.step prog f s).pc < 2 ^ 35 := by
   obtain ⟨hj1, hj2⟩ := prog.at_jmp hins s.pc
   exact nextPc_bound _ _ h0 h1 hj1 hj2 (Instr.flag_le_one _ _ _)
 
-/-- The run of `prog` on the input `input`, with the free values `free t` at step `t`. -/
+/-- The run of `prog` on the input `input`. -/
 def State.run (prog : Program) (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ) : ℕ → State
   | 0 => State.boot prog input
   | t + 1 => State.step prog (free t) (State.run prog input free t)
 
-/-! ## Words and Bytes
-
-The machine's values are natural numbers, but a run keeps them words and bytes: every byte of
-the memory below `2⁸`, the result and every register below `2⁶⁴`. -/
+/-! ## Words and Bytes -/
 
 /-- When a state is well-formed. -/
 structure State.WellFormed (s : State) : Prop where
@@ -150,7 +144,7 @@ structure State.WellFormed (s : State) : Prop where
   /-- Every byte of the memory is a byte. -/
   mem : ∀ a, s.mem a < 256
 
-/-- Operand `a` of a valid instruction, on words and bytes, is a 64-bit word. -/
+/-- Operand `a` of a valid instruction is a 64-bit word. -/
 lemma Instr.srcA_lt {ins : Instr} (hv : ins.Valid) {c : ℕ} {mem regs : ℕ → ℕ} (hc : c < 2 ^ 64)
     (hmem : ∀ x, mem x < 256) (hregs : ∀ r, regs r < 2 ^ 64) : ins.srcA c mem regs < 2 ^ 64 := by
   unfold Instr.srcA
@@ -160,7 +154,7 @@ lemma Instr.srcA_lt {ins : Instr} (hv : ins.Valid) {c : ℕ} {mem regs : ℕ →
   · exact hregs _
   · exact hc
 
-/-- Operand `b` of a valid instruction, on words and bytes, is a 64-bit word. -/
+/-- Operand `b` of a valid instruction is a 64-bit word. -/
 lemma Instr.srcB_lt {ins : Instr} (hv : ins.Valid) (a : ℕ) {c : ℕ} {mem regs : ℕ → ℕ}
     (hc : c < 2 ^ 64) (hmem : ∀ x, mem x < 256) (hregs : ∀ r, regs r < 2 ^ 64) :
     ins.srcB a c mem regs < 2 ^ 64 := by
@@ -182,7 +176,7 @@ lemma Instr.result_lt (ins : Instr) {a b : ℕ} (ha : a < 2 ^ 64) (hb : b < 2 ^ 
   · exact hb
 
 /-- **Every step keeps the values words and bytes.** From a well-formed state, a step of a valid
-program, whatever free values its loads see, reaches a well-formed state. -/
+program reaches a well-formed state. -/
 lemma State.step_wellFormed {prog : Program} (hprog : prog.Valid) (f : ℕ × ℕ) {s : State}
     (hs : s.WellFormed) : (State.step prog f s).WellFormed := by
   have hv := prog.at_valid hprog.instr s.pc
@@ -200,7 +194,7 @@ lemma State.step_wellFormed {prog : Program} (hprog : prog.Valid) (f : ℕ × �
     split_ifs with hpc
     · rcases prog.at_cases' s.pc with ⟨r, hr, epc, e⟩ | ⟨-, e⟩
       · rw [e] at hpc ⊢
-        obtain ⟨-, -, h2⟩ := hprog.storePc r hr hpc
+        obtain ⟨-, h2⟩ := hprog.storePc r hr hpc
         rw [← epc, Int.toNat_natCast]
         omega
       · rw [e] at hpc; simp [Instr.fallback] at hpc
@@ -230,9 +224,8 @@ lemma State.boot_wellFormed (prog : Program) {input : ℕ → ℕ} (hin : ∀ a,
     · exact Nat.mod_lt _ (by norm_num)
     · norm_num
 
-/-- **The machine's values are words and bytes.** On an input of bytes, every state of the run of
-a valid program, whatever the free values, holds bytes in its memory, and 64-bit words in its
-registers and as its last result. -/
+/-- **The machine's run is well-formed.** On an input of bytes, every state of the run of
+a valid program, whatever the free values, is well-formed. -/
 theorem State.run_wellFormed {prog : Program} (hprog : prog.Valid) {input : ℕ → ℕ}
     (hin : ∀ a, input a < 256) (free : ℕ → ℕ × ℕ) : ∀ t, (State.run prog input free t).WellFormed
   | 0 => State.boot_wellFormed prog hin
@@ -282,8 +275,7 @@ def NoFail (n : ℕ) (prog : Program) (input : ℕ → ℕ) (free : ℕ → ℕ 
   ∀ k < n, ¬ State.Fails prog (free k) (State.run prog input free k)
 
 /-- **A run that does not fail stays on the program.** Every state before the `n`-th of a run
-without failures is at the address of one of the program's instructions, below `2³²` for a valid
-program: anywhere else the machine runs the fallback, which halts. -/
+without failures is at the address of one of the program's instructions. -/
 theorem State.run_pc_of_noFail {n : ℕ} {prog : Program} (hprog : prog.Valid) {input : ℕ → ℕ}
     {free : ℕ → ℕ × ℕ} (hnf : NoFail n prog input free) {k : ℕ} (hk : k < n) :
     ∃ r < prog.size, (State.run prog input free k).pc = prog.addr r ∧

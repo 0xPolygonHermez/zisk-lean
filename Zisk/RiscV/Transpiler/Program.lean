@@ -1,7 +1,6 @@
 import Zisk.ISA.Bios
 import Zisk.RiscV.Machine
 import Zisk.RiscV.Transpiler.Translate
-import Zisk.Programs.Run
 
 /-!
 # RISC-V Programs and Their Transpilations

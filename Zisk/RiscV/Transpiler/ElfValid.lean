@@ -1,3 +1,4 @@
+import Mathlib.Algebra.BigOperators.Ring.Finset
 import Zisk.RiscV.Transpiler.Elf
 
 /-!
@@ -34,12 +35,12 @@ lemma translate_storePc (w pc ia : ℕ) (inst : Inst) :
     ∀ e ∈ translate w pc ia inst, e.2.storePc = true → (e.1 : ℤ) + e.2.jmp2 = pc + 4 := by
   cases inst with
   | r op =>
-    cases op <;> simp [translate, twoSteps, registerOp, zextRs1, addScratch, shAddScratch, mk]
-  | i op => cases op <;> simp [translate, immediateOp, nop, hint, mk] <;> split_ifs <;> simp
-  | branch op => simp [translate, branchOp]; split_ifs <;> simp [mk]
-  | jalr => unfold translate jalr; split_ifs <;> simp [twoSteps, mk]
-  | unary op => cases op <;> simp [translate, singleSourceOp, zeroExtendH, mk]
-  | _ => simp [translate, immediateOp, loadOp, storeOp, lui, auipc, jal, nop, ecall, halt, mk]
+    cases op <;> simp [translate, twoSteps, registerOp, zextRs1, addScratch, shAddScratch, instr]
+  | i op => cases op <;> simp [translate, immediateOp, nop, hint, instr] <;> split_ifs <;> simp
+  | branch op => simp [translate, branchOp]; split_ifs <;> simp [instr]
+  | jalr => unfold translate jalr; split_ifs <;> simp [twoSteps, instr]
+  | unary op => cases op <;> simp [translate, singleSourceOp, zeroExtendH, instr]
+  | _ => simp [translate, immediateOp, loadOp, storeOp, lui, auipc, jal, nop, ecall, halt, instr]
 
 /-! ## The Code -/
 
@@ -825,7 +826,8 @@ lemma bios_storePc (entry : ℕ) : ∀ e ∈ bios entry, e.2.storePc = true →
   simp only [bios, List.mem_cons, List.not_mem_nil, or_false] at he
   rcases he with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl <;>
-  simp [Zisk.mk, BOOT_ADDR, END_PC_ADDR, ENTRY_EXIT_JMP_ADDR, BIOS_RETURN_ADDR, ECALL_HANDLER_ADDR]
+  simp [Zisk.instr, BOOT_ADDR, END_PC_ADDR, ENTRY_EXIT_JMP_ADDR, BIOS_RETURN_ADDR,
+    ECALL_HANDLER_ADDR]
 
 /-- The code of `E`. -/
 local notation "codeOf" E => transpileCode (ElfPayload.codeWords E) FIRST_INTERNAL_ADDR
@@ -934,19 +936,17 @@ theorem transpileElf_valid (hE : E.WellFormed) (hfit : E.Fits) : (transpileElf E
       exact bios_valid (by simp only [ROM_ADDR, ROM_SIZE] at this; omega) _ h
     · exact code_valid hE hfit _ h
   boot := by
-    have hmem : (BOOT_ADDR, Zisk.mk OP_COPYB (.imm 0) (.imm 0) .none 8 8) ∈ E.instrs := by
+    have hmem : (BOOT_ADDR, Zisk.instr OP_COPYB (.imm 0) (.imm 0) .none 8 8) ∈ E.instrs := by
       simp [instrs, bios]
     rw [Program.at_natCast_int]
-    rw [show BOOT_ADDR = (BOOT_ADDR, Zisk.mk OP_COPYB (.imm 0) (.imm 0) .none 8 8).1 from rfl,
+    rw [show BOOT_ADDR = (BOOT_ADDR, Zisk.instr OP_COPYB (.imm 0) (.imm 0) .none 8 8).1 from rfl,
       atNat_instrs hE hmem]
-    simp [Zisk.mk, Instr.accessesMemory]
+    simp [Zisk.instr, Instr.accessesMemory]
   rows := hfit
   data := dataRows_valid hE
   dataAddr := dataAddr_nodup hE
   storePc r hr hs := by
     simp only [transpileElf, Program.ofList] at hr hs ⊢
-    have ha := instrs_addr hE hfit _ (getD_mem_instrs hr)
-    refine ⟨ha.1, ?_⟩
     rcases List.mem_append.1 (instrs_perm.mem_iff.1 (getD_mem_instrs hr)) with h | h
     · exact bios_storePc _ _ h hs
     · obtain ⟨x, hx, heq⟩ := transpileCode_storePc _ _ _ h hs

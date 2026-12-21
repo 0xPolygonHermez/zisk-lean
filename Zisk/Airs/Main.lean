@@ -1381,7 +1381,8 @@ theorem mainAir_step (N : ℕ) (prog : Program) (channels : Channels (ZMod p))
       rw [e0, e1]
       exact ⟨c0, c1, by simp [Instr.storeValue, hsp]⟩
     · rw [hsp, Bool.toNat_true, Nat.cast_one] at dSP
-      obtain ⟨hA32, hlo, hhi⟩ := hprog.storePc r hr hsp
+      obtain ⟨hlo, hhi⟩ := hprog.storePc r hr hsp
+      have hA32 := hprog.addrs r hr
       have hn := Int.toNat_of_nonneg hlo
       set n := ((prog.addr r : ℤ) + (prog.instr r).jmp2).toNat with hndef
       have e0 : storeValueVal inst i 0 = (n : ZMod p) := by
