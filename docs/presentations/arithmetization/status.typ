@@ -12,20 +12,21 @@
     - IR for expressions, AIRs, bus terms (row and instance scope), global terms.
     - Semantics: evaluation with wrap-around, constraints, interactions, acceptance.
     - Channels, balance, and the push/pull lemma (adapted from Clean).
-    - Local AIR soundness; ordered system soundness.
+    - Local AIR soundness; system soundness, by ranks on messages.
     - *Counting*: pushes equal pulls; counted channels.
-    - *Arguments*: chains of segments; the offline memory check.
+    - *Arguments*: chains of segments and of register accesses; the offline memory check; relays.
+    - Cached columns, opened against a commitment.
   ])
 ][
   #example-panel([ZisK (done)], [
-    - BinaryTable and Binary (xor, and, ltu, lt, eq), BinaryAdd, Rom.
-    - Main: control flow, operands from memory, stores, FLAG/COPYB, continuations, PUBOUT.
-    - *Mem*: the sorted log, its continuations, the memory proof.
-    - End-to-end theorem; four example programs, one with a loop.
+    - Binary, BinaryAdd, BinaryExtension and Arith, with their tables; the ROM, with the program's data.
+    - Main: control flow, registers, direct and indirect accesses, continuations, public outputs.
+    - *Memory*: Mem, InputData, RomData, MemAlign and MemAlignByte.
+    - End-to-end theorem, with no failing step; seven example programs.
   ])
 
   #corollary-note([Not modelled yet], [
-    Registers in Main, memory regions, unaligned accesses (MemAlign), precompiles, more operations, airgroups, proof values.
+    Main's lanes, precompiles, airgroups, and proof values: InputData and RomData are always on.
   ])
 ]
 
@@ -52,8 +53,8 @@
     Memory and continuations carry no predicate: no AIR could prove one. Balance still *counts* their messages.
   ])
 
-  #example-panel([Bounds can come through the bus], [
-    Mem needs no range checks on addresses and steps: every access is one Main made.
+  #example-panel([A bus bounds less than it seems], [
+    Relays that only feed each other can read at *any* step: Mem needs its own checks, not only Main's.
   ])
 ]
 
@@ -61,9 +62,9 @@
 
 #cols(columns: (1fr, 1fr, 1fr), gutter: 0.9em)[
   #definition-block([Coverage], [
-    - *Registers* in Main, flushed through the memory bus, as in ZisK.
-    - Memory regions (`base_address`), MemAlign, precompiles.
-    - More operations; real programs; airgroups, proof values.
+    - Main's *lanes*: several instructions per row, as in ZisK.
+    - The *precompiles*: Keccak-f, SHA-256, big integers, ...
+    - Airgroups, proof values.
   ])
 ][
   #definition-block([Trust base], [

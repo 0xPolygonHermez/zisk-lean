@@ -10,7 +10,7 @@
 #cols(columns: (1fr, 1.15fr), gutter: 1.4em)[
   #definition-block([Expressions], [
     $
-      e ::= & c in ZZ | "witness"(j, k) | "fixed"(j, k) \
+      e ::= & c in ZZ | "witness"(j, k) | "fixed"(j, k) | "cached"(j, k) \
             & | "airval"(j) | "pub"(j) \
             & | e + e | e - e | e dot e | -e
     $
@@ -23,6 +23,7 @@
     - A number of rows $N$.
     - Witness columns.
     - Fixed columns, given as functions $"row" -> ZZ$.
+    - Cached columns: the prover's, but *committed once per program*, apart from the proof.
     - Air values (one value per instance).
     - A list of *constraints* (expressions that must vanish).
     - A list of *bus terms*.
@@ -41,6 +42,7 @@
       | const (c : ℤ)
       | witness (col : ℕ) (offset : ℤ)
       | fixed (col : ℕ) (offset : ℤ)
+      | cached (col : ℕ) (offset : ℤ)
       | airval (idx : ℕ)
       | pub (idx : ℕ)
       | add (a b : Expr)
@@ -66,6 +68,7 @@
       N : ℕ
       witness : List String
       fixed : List FixedColumn := []
+      cached : List CachedColumn := []
       airvals : List String := []
       constraints : List Expr := []
       busTerms : List BusTerm := []
@@ -105,11 +108,11 @@
 #cols(columns: (1fr, 1.15fr), gutter: 1.4em)[
   #definition-block([Instance], [
     An *instance* of an AIR over a ring $F$ is:
-    - The public inputs $pub : "idx" -> F$.
     - A trace $w : "col" times "row" -> F$.
+    - Cached columns $kappa : "col" times "row" -> F$.
     - Air values $alpha : "idx" -> F$.
 
-    Fixed columns are not part of it: they come with the AIR, as functions $f_j : "row" -> ZZ$.
+    Fixed columns are not part of it: they come with the AIR, as functions $f_j : "row" -> ZZ$. Nor are the public inputs $pub : "idx" -> F$: the whole proof shares them.
   ])
 
   #corollary-note([Field], [
@@ -121,6 +124,7 @@
                     sem(c)_i & = c quad "(an integer, cast into" F")" \
       sem("witness"(j, k))_i & = w(j, #h(0.2em) (i + k) mod N) \
         sem("fixed"(j, k))_i & = f_j ((i + k) mod N) \
+       sem("cached"(j, k))_i & = kappa(j, #h(0.2em) (i + k) mod N) \
           sem("airval"(j))_i & = alpha_j \
              sem("pub"(j))_i & = pub_j \
          sem(e_1 star e_2)_i & = sem(e_1)_i star sem(e_2)_i quad (star in {+, -, dot}) \
@@ -134,7 +138,7 @@
 
 #cols(columns: (1fr, 1fr), gutter: 1.4em)[
   #definition-block([Constraints], [
-    A *constraint* is an expression $c$ that must vanish on every row where it its defined.
+    A *constraint* is an expression $c$ that must vanish on every row.
   ])
 
   #formula-display[
@@ -177,9 +181,13 @@
     and there are fewer than $"char"(F)$ of them.
   ])
 
-  #theorem-box([Accepts($pub$, $w$)], [
-    // + Every instance sees the same public inputs $pub$.
+  #theorem-box([Accepts($pub$, $w$, commitment)], [
     + Every instance satisfies its AIR's constraints.
     + Every bus is *balanced*.
+    + Every instance's cached columns *open the commitment*: they are the committed ones.
+  ])
+
+  #corollary-note([What the commitment is for], [
+    It binds the *program*: ZisK's ROM is made of cached columns, and the verifier holds their commitment.
   ])
 ]

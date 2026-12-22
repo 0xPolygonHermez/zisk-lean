@@ -47,9 +47,9 @@
     + *The model.* An AIR as data, and what it means for a trace to satisfy it.
     + *Meaning for buses.* Channels with a predicate: guarantees and requirements. Counted channels: balance used to count.
     + *One AIR.* Local soundness, with some examples.
-    + *Many AIRs.* Why balance alone is not enough, and how ordering fixes it.
+    + *Many AIRs.* Why balance alone is not enough, and how ranking the messages fixes it.
     + *ZisK, end to end.* Main, continuations, public outputs.
-    + *Memory.* ZisK's Mem, the offline memory check, and the run.
+    + *Memory.* ZisK's memories, the offline memory check, and the run.
     + *Status and next steps.*
   ])
 ][
@@ -58,7 +58,7 @@
     - The PIOP: STARK, LogUp, Fiat–Shamir. We take *bus balance* as something the verifier checks.
 
     #v(0.3em)
-    Everything shown here is *machine-checked*: the repo builds with Lean 4 + Mathlib and contains no `sorry` and no extra axioms.
+    Everything shown here is *machine-checked*: the repo builds with Lean 4 + Mathlib and contains no `sorry`. The theorems of this talk use only Lean's standard axioms.
   ])
 ]
 

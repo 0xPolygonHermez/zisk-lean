@@ -5,17 +5,17 @@
 
 = ZisK, End to End
 
-== The Example System
+== The ZisK System
 
 #align(center, scale(86%, reflow: true, zisk-system))
 
 #cols(columns: (1.6fr, 1fr), gutter: 1.2em)[
   #example-panel([Setting], [
-    Over $FF_p$, $p$ prime, $p > 2^36$ ($p > 2^39$ for memory). A *valid* program: ADD, XOR, AND, LTU, LT, EQ, PUBOUT; FLAG, COPYB; operands from immediates, *memory* or $c$; results *stored*. Main: segments of $N$ rows. Mem: segments of $M$ rows.
+    Over $FF_p$, $p$ prime, $M dot 2^39 + 2^40 < p$. Any *valid* program, with ZisK's operations but the precompiles. Main runs in segments of $N$ rows; Mem, InputData and RomData in segments of $M$ rows. Not drawn: the *range tables*, which many AIRs use.
   ])
 ][
   #corollary-note([Legend], [
-    Blue: pushes. Gold: pulls. Gold pills: buses with a predicate. Grey pills: *counted* buses. Dotted: global terms.
+    Blue: pushes. Gold: pulls, and both ways. Gold pills: buses with a predicate. Grey pills: *counted* buses. Dotted: global terms.
   ])
 ]
 
@@ -23,19 +23,19 @@
 
 #cols(columns: (1fr, 1fr), gutter: 1.4em)[
   #definition-block([A row:], [
-    - *Operands*: $a$, $b$ are an immediate from the ROM, a *word of memory* (`mem_load`), or the previous result $c$.
-    - *Operation*: external ones are pulled from the operation bus; FLAG and COPYB are run by Main itself.
-    - *Store*: $c$ may be stored to memory (`mem_store`).
-    - *Control flow*: jumps, branches on the flag, computed jumps:
+    - *Operands*: $a$, $b$ are an immediate, a *word of memory*, a *register*, or the previous result $c$; $b$ may also be 1 to 8 bytes at $a$ plus an offset.
+    - *Operation*: external ones are pulled from the operation bus; FLAG, COPYB and a few more are run by Main itself.
+    - *Store*: $c$, or the return address, to memory or to a register.
+    - *Control flow*: jumps, branches on the flag, computed jumps (only with $"flag" = 0$ and $c_1 = 0$):
     $ p c' = s dot (c_0 + j_1) + (1 - s)(p c + j_2) + "flag" dot (j_1 - j_2) $
   ])
 ][
   #theorem-box([MainSpec: every row is one step _for its memory_], [
-    If the row's loads read memory $"mem"$, and the previous result is 32-bit limbs, the row takes #box[$(p c, c, "mem")$] to #box[$(p c', c', "mem"')$] by one step of the machine.
+    If the row's loads read the state's *memory* and *registers*, and the previous result is 32-bit limbs, the row takes the state to the next by one step of the machine (`State.step`).
   ])
 
   #corollary-note([Why conditional], [
-    Main cannot know what memory holds. Whether its loads read the *run's* memory is proved later, for the whole system.
+    Main cannot know what memory or a register holds. Whether its loads read the *run's* is proved later, for the whole system.
   ])
 ]
 
@@ -44,9 +44,9 @@
 #cols(columns: (1fr, 1fr), gutter: 1.4em)[
   #definition-block([ZisK's protocol], [
     Each segment, once per instance:
-    - pulls $["seg", 0, p c_"start", c_"prev"]$;
-    - pushes $[("seg" + 1)(1 - "last"), "last", p c_"next", c_"last"]$.
-    Global terms: push $[0, 0, "BOOT", 0]$, pull $[0, 1, "END", 0]$. The bus is *counted*.
+    - pulls $["seg", 0, "step", p c_"start", c_"prev"]$;
+    - pushes $[("seg" + 1)(1 - "last"), "last", ("step" + N)(1 - "last"), p c_"next", c_"last"]$.
+    Global terms: push $[0, 0, 0, "BOOT", 0]$, pull $[0, 1, 0, "END", 0]$. The bus is *counted*.
   ])
 
   #corollary-note([The range check], [
@@ -57,8 +57,8 @@
     The Main segments of an accepted proof are $0, 1, dots, n - 1$, one each, each starting where the one before ended, from `BOOT` with $c = 0$, the last ending at `END` with $c = 0$.
   ])
 
-  #example-panel([No step in the message], [
-    Every segment has $N$ rows, so segment $k$ starts at step $k dot N$: \ `STEP = segment_number · N + SEGMENT_STEP`. ZisK's `segment_initial_step` equals `main_segment` $dot 2^24$ for its single Main air.
+  #example-panel([The step], [
+    Each segment hands on the step it ends at. As every segment has $N$ rows, segment $k$ starts at step $k dot N$: so row $j$ of segment $k$ is step $k dot N + j$ of the run.
   ])
 ]
 
@@ -88,8 +88,8 @@
     Segment 0's start is pushed once (the global term), so pulled once. If segment $k$ is unique, its push is the only push of segment $k + 1$'s start, so that is pulled at most once. A segment $k + 1$ needs a segment $k$ before it: no gaps.
   ]
 ][
-  #example-panel([Used twice in ZisK], [
+  #example-panel([Used for every AIR with segments], [
     - *Main* (`ziskSystem_segments`): from `BOOT_ADDR` to `END_PC_ADDR`.
-    - *Mem* (`ziskSystem_memSegments`, `chain_of_counts_mod`): no range check on the segment number, as in ZisK. Wrapping around $p$ would need $p$ segments: more interactions than a balanced bus has.
+    - *Mem* (`ziskSystem_memSegments`), *InputData*, *RomData*: no range check on the segment number, as in ZisK (`chain_of_counts_mod`). Wrapping around $p$ would need $p$ segments: more interactions than a balanced bus has.
   ])
 ]

@@ -8,15 +8,17 @@
 == Local Soundness
 
 #theorem-box([Definition (AIR Soundness)], [
-  For every instance:
+  For every instance whose constraints hold and whose cached columns open the commitment:
   $
-    "constraints hold" and underbrace("guarantees of its interactions", "everything I looked up is true") #h(0.4em) ==> #h(0.4em) underbrace("requirements of all its interactions", "everything I publish is true") and "specification"
+    "guarantees of rank below" x & ==> "requirement of" x, quad "for each of its interactions" x \
+            "all its guarantees" & ==> "specification"
   $
+  A *guarantee* is "what I looked up is true"; a *requirement*, "what I publish is true".
 ])
 
 #cols(columns: (1fr, 1fr, 1fr), gutter: 0.9em)[
-  #example-panel([Relied Buses], [
-    The buses whose guarantees the proof uses: by default, the buses the AIR `assumes` on.
+  #example-panel([Rank], [
+    A number for every message. A push may be justified only by *lower* messages: this is what will make a system of AIRs sound.
   ])
 ][
   #example-panel([Specification], [
@@ -31,51 +33,47 @@
 == In Lean: AIR Soundness
 
 ```lean
-def ConstraintsHold (air : Air) (inst : Instance F) : Prop :=
-    ∀ c ∈ air.constraints, ∀ i < air.N, c.eval (air.env inst) i = 0
+abbrev Rank (F : Type) := ℕ → Array F → ℕ   -- the rank of a message on a bus
 
-def Guarantees (channels : Channels F) (air : Air) (buses : List ℕ) (inst : Instance F) : Prop :=
-    ∀ x ∈ air.interactions inst, x.busId ∈ buses → x.Guarantees (channels x.busId) inst.publics
+-- the interactions of the instance that `sel` selects get their guarantees
+def Guarantees (channels : Channels F) (air : Air) (publics : ℕ → F) (inst : Instance F)
+        (sel : Interaction F → Prop := fun _ => True) : Prop :=
+    ∀ x ∈ air.interactions publics inst, sel x → x.Guarantees (channels x.busId) publics
 
-def Requirements (channels : Channels F) (air : Air) (inst : Instance F) : Prop :=
-    ∀ x ∈ air.interactions inst, x.Requirements (channels x.busId) inst.publics
-
-def Soundness (channels : Channels F) (air : Air) (guaranteeBuses : List ℕ)
-        (Spec : Instance F → Prop) : Prop :=
-    ∀ inst : Instance F,
-        air.ConstraintsHold inst →
-        air.Guarantees channels guaranteeBuses inst →
-        air.Requirements channels inst ∧ Spec inst
+def Soundness (channels : Channels F) (air : Air) (rank : Rank F)
+        (Spec : (ℕ → F) → Instance F → Prop) (commitment : Commitment := fun _ _ => 0) : Prop :=
+    ∀ (publics : ℕ → F) (inst : Instance F),
+        air.ConstraintsHold publics inst → air.Opens commitment inst →
+        (∀ x ∈ air.interactions publics inst,
+            air.Guarantees channels publics inst (fun y => rank y.busId y.msg < rank x.busId x.msg) →
+            x.Requirements (channels x.busId) publics) ∧
+        (air.Guarantees channels publics inst → Spec publics inst)
 ```
-
-#corollary-note([Reading it], [
-  These are definitions of statements, not proofs. Proving an AIR sound means giving a proof of this `Prop` for that AIR.
-])
 
 == Counted Buses: the AIR's Ledger
 
 #cols(columns: (1.05fr, 1fr), gutter: 1.4em)[
   ```lean
-  structure FormalAir ... where
-      ...
-      countedBuses : List ℕ := []
-      pushes : ℕ → Instance F → List (Array F)
-      pulls : ℕ → Instance F → List (Array F)
-      ledger : ∀ bus ∈ countedBuses, ∀ inst,
-          air.ConstraintsHold inst →
-          UnitMultsOn bus (air.interactions inst) ∧
-          (pushesOn bus (air.interactions inst)).Perm
-              (pushes bus inst) ∧
-          (pullsOn bus (air.interactions inst)).Perm
-              (pulls bus inst)
+  structure Ledger ... (air : Air) ... where
+      buses : List ℕ := []
+      pushes : ℕ → (ℕ → F) → Instance F → List (Array F)
+      pulls : ℕ → (ℕ → F) → Instance F → List (Array F)
+      holds : ∀ bus ∈ buses, ∀ publics inst,
+          air.ConstraintsHold publics inst →
+          air.Opens commitment inst →
+          air.Guarantees channels publics inst →
+          let xs := air.interactions publics inst
+          UnitMultsOn bus xs ∧
+          (pushesOn bus xs).Perm (pushes bus publics inst) ∧
+          (pullsOn bus xs).Perm (pulls bus publics inst)
   ```
 ][
   #definition-block([Ledger], [
-    On each counted bus it uses, an AIR declares what an instance *pushes* and *pulls* there, in its own terms, and proves it from its *constraints alone*.
+    On each counted bus it uses, an AIR declares what an instance *pushes* and *pulls* there, in its own terms, and proves it from its constraints and its guarantees.
   ])
 
   #corollary-note([Still local], [
-    The ledger is about one instance, like the requirements. No AIR relies on a counted bus, and no requirement needs a guarantee there: counted buses are invisible to ordering.
+    The ledger is about one instance, like the requirements. It may use every guarantee: a counted bus has no predicate, so nothing is ever justified by it, and it needs no rank.
   ])
 ]
 
@@ -101,10 +99,10 @@ def Soundness (channels : Channels F) (air : Air) (guaranteeBuses : List ℕ)
 
 #cols(columns: (1fr, 1.15fr), gutter: 1.4em)[
   #theorem-box([Splitting a Soundness Proof], [
-    An AIR is sound if, for every instance whose constraints and guarantees hold:
-    + *rows:* on every row $i$, the interactions of row $i$ meet their requirements.
-    + *instance terms:* the once-per-instance interactions meet theirs.
-    + *spec:* the specification holds.
+    An AIR is sound if, for every instance whose constraints hold:
+    + *rows:* on every row $i$, each interaction of row $i$ meets its requirement, given the guarantees of lower rank.
+    + *instance terms:* so does each once-per-instance interaction.
+    + *spec:* the specification holds, given all the guarantees.
     Each case may use the constraints and guarantees of the *whole instance*, not only of its row.
   ])
 ][
@@ -218,7 +216,7 @@ def Soundness (channels : Channels F) (air : Air) (guaranteeBuses : List ℕ)
   text(
     size: 0.7em,
     fill: palette.muted-ink,
-  )[the order of the system proof: each AIR relies on earlier ones],
+  )[a push may use only guarantees of lower rank],
   align(right, text(size: 0.7em, fill: palette.gold, weight: "semibold")[relies on more]),
 )
 
@@ -265,9 +263,10 @@ def rangeTableAir (min max N : ℕ) : Air where
     busTerms := [lookupProves (rangeBusId min max) [.fixed 0 0] (.witness 0 0)]
 
 theorem rangeTableAir_soundness (min max N : ℕ) (channels : Channels (ZMod p))
+        (rank : Rank (ZMod p))   -- any rank: its pushes use no guarantee
         (h_channel : channels (rangeBusId min max) = (rangeChannel min max).toRaw)
         (h_le : min ≤ max) (hp : max < p) :
-        (rangeTableAir min max N).Soundness channels [] fun _ => True := by
+        (rangeTableAir min max N).Soundness channels rank fun _ _ => True := by
     ...
 ```
 
@@ -299,22 +298,23 @@ theorem rangeTableAir_soundness (min max N : ℕ) (channels : Channels (ZMod p))
 
 #cols(columns: (1fr, 1.05fr), gutter: 1.4em)[
   #definition-block([The AIR], [
-    Eight lookups into the binary table, one per byte $k$, all with the same `op`:
-    $ ["pos"_k, "op", a_k, b_k, "cin"_k, c_k, "cout"_k] $
-    with $"cin"_0 = 0$, $"cin"_k = "cout"_(k-1)$, and $"pos"_7 = 1$ marking the highest byte. Then
-    $c_0 <- c_0 + "cout"_7$ and `proves_operation(op, a, b, c, flag: cout)`.
+    Eight lookups into the binary table, one per byte $k$:
+    $ ["pos"_k, "op"_k, a_k, b_k, "cin"_k, c_k, "flags"_k] $
+    with $"cin"_0 = 0$, $"cin"_k = "cout"_(k-1)$, and $"pos"$ marking the last byte. The flags carry $"cout"_k$. Then `proves_operation(op, a, b, c, flag: cout)`.
+
+    In 32-bit mode the low four bytes run the operation, and the high four look up the sign extension.
   ])
 
   #corollary-note([Padding], [
-    A padding term assumes `padding_size` copies of #box[$0 xor 0 = 0$]: true for any multiplicity.
+    A padding term assumes `padding_size` copies of #box[$0 + 0 = 0$]: true for any multiplicity.
   ])
 ][
   #theorem-box([Soundness], [
-    Relying on the binary table bus: xor and and give $c = a xor b$, $a and b$; the comparisons give #box[$c = "flag" = [a < b]$] or #box[$[a = b]$].
+    Relying on the binary table bus: $c$ and the flag are what `op` gives on $a$ and $b$, for 25 operations on 64 bits (additions, subtractions, comparisons, minimums, bitwise operations, ...) and 12 on 32 bits.
   ])
 
   #proof-block[
-    The table says `op` is one of its five, and each row's $c_k$, $"cout"_k$ is what it gives. All rows share `op`. Xor and and work byte by byte. A comparison is a *carry chain* from the low byte up: the highest byte that differs decides, the sign bit overrides it for signed less-than, and equality is a not-equal chain turned around on the top byte.
+    The table says `op` is one of its operations, and that $c_k$, $"cout"_k$ are what it gives on byte $k$. Bitwise operations work byte by byte. Additions and comparisons are a *carry chain* from the low byte up: in a comparison, the highest byte that differs decides, and the sign bit overrides it if it is signed.
   ]
 ]
 

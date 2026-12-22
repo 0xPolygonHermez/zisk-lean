@@ -19,7 +19,7 @@
   #example-panel([Examples of Predicates], [
     #set text(size: 0.9em)
     - *range*$["lo", "hi"]$: #h(0.2em) $[x]$ means $"lo" <= x <= "hi"$.
-    - *binary table*: #h(0.2em) $["op", a, b, c]$: $a, b$ bytes and $("op" = "XOR" and c = a xor b) or ("op" = "AND" and c = a and b)$.
+    - *binary table*: #h(0.2em) $["pos", "op", a, b, "cin", c, "flags"]$: a row of the table, what the byte operation op gives on the bytes $a$, $b$ and a carry.
     - *rom*: #h(0.2em) $[p c, "op", dots]$: the program has this instruction at $p c$.
     - *operation*: #h(0.2em) $["op", a, b, c, "flag"]$: $c$ and flag are what op gives on $a, b$, if $a, b$ are 32-bit limbs.
   ])
@@ -150,7 +150,7 @@ def rangeChannel (min max : ℕ) : Channel (ZMod p) where
     - A push must *establish* it, a pull may *assume* it.
     - Any multiplicities.
     - Balance carries truth *one message at a time*: every pull has a push.
-    - Reasoning: *local*, AIR by AIR, plus an *order* on the AIRs.
+    - Reasoning: *local*, AIR by AIR, plus a *rank* on the messages.
   ])
 ][
   #definition-block([Counted channel], [
@@ -158,6 +158,6 @@ def rangeChannel (min max : ℕ) : Channel (ZMod p) where
     - Multiplicities are $0$, $1$ or $-1$ only.
     - Balance says the messages pushed *are* the messages pulled, as a multiset: both directions, and how many.
     - Its meaning is a property of the *whole* bus, proved from that matching.
-    - Reasoning: *global*, over the whole witness. No order needed.
+    - Reasoning: *global*, over the whole witness. No rank needed.
   ])
 ]

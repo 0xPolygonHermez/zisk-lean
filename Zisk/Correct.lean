@@ -2500,11 +2500,9 @@ ROM (`Program.romCommitment`) accepts the ZisK system,
 with public inputs `publics`, `0 < N ≤ MAX_STEPS` rows per Main instance and `0 < M` per Mem,
 InputData and RomData instance, over a field with `M · 2³⁹ + 2⁴⁰ < p`, then there are an input, in
 bytes, and free values, such that the run of the program on them, from `BOOT_ADDR` with `c = 0`, is
-at `END_PC_ADDR` with `c = 0` after `n ≤ MAX_STEPS` steps; none of them fails: it runs no `HALT`, nor
-runs where the program has no instruction, nor makes a computed jump from a result of `2³²` or more;
-every `PUBOUT` on the way writes, to an index below `NUM_PUBLIC_OUTPUTS`, the public output of that index; and every
-public output is written, at some step before `n`. This holds however many segments the prover
-used.
+at `END_PC_ADDR` with `c = 0` after `n ≤ MAX_STEPS` steps; none of them fails (`NoFail`) every `PUBOUT` on the way
+writes, to an index below `NUM_PUBLIC_OUTPUTS`, the public output of that index; and every public
+output is written, at some step before `n`. This holds however many segments the prover used.
 
 The system is the same for every program (`ziskSystem_system`); the commitment, made once per
 program in preprocessing, is the program's. Both the program and the commitment are assumed to be correct.

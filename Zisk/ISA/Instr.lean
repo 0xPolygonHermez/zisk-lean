@@ -7,8 +7,8 @@ An instruction runs an operation on two operands, `a` and `b`, which gives a res
 Each operand is an immediate, a word of memory, a register or the previous result, and `b` may also
 be loaded from an address relative to `a`. The instruction may store `c`, or the return address, to
 memory, at a fixed address or one relative to `a`, or to a register; and then jumps by one of two
-offsets, the first if the flag is set, or, for a computed jump, to `c` plus the first. A valid
-instruction is one the machine can run (`Instr.Valid`).
+offsets, the first if the flag is set, or, for a computed jump with the flag clear, to `c` plus the
+first (`nextPc` gives every case). A valid instruction is one the machine can run (`Instr.Valid`).
 
 This file says what an instruction is; what running one does is the machine's (`State.step`).
 -/

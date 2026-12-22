@@ -93,7 +93,7 @@
   #definition-block([Where it goes next], [
     - Flag clear: $p c + j_2$, the next instruction.
     - Flag set: $p c + j_1$, a branch taken.
-    - A computed jump: $c + j_1$.
+    - A computed jump, with the flag clear: $c + j_1$.
   ])
 
   #example-panel([Example: `add rd, rs1, rs2`], [

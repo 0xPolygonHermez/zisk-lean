@@ -16,7 +16,8 @@ the last result `c`, the memory, and the registers `r1` to `r39`. One step (`Sta
 4. **Store** `c`, or a return address, to memory or to a register, if the instruction does
    (`Instr.storeValue`, `Instr.store`, `Instr.storeRegs`).
 5. **Jump** (`Zisk.nextPc`): by the first offset if the flag is set, by the second if not; or, for a
-   computed jump, to `c` plus the first.
+   computed jump, to `c` plus the first. This is for a computed jump with the flag clear, the only
+   kind the AIRs can prove; with the flag set, `Zisk.nextPc` also adds the difference of the offsets.
 
 A run (`State.run`) repeats the step from `State.boot`: at `BOOT_ADDR`, with the program's data and
 the input in memory, and every register 0. It is over when it reaches `END_PC_ADDR`.
