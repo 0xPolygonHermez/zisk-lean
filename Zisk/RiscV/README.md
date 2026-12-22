@@ -8,109 +8,77 @@ RISC-V on the same input, exits successfully with the outputs the proof publishe
 That theorem is only as true as ZisK and RISC-V agree, and they do not agree everywhere: on traps,
 on `ecall`, on where the registers live, on what a CSR is. [Where ZisK and RISC-V
 Differ](#where-zisk-and-risc-v-differ), below, lists each disagreement and how the theorem handles
-it. It is as much a part of the statement as the Lean code is.
+it.
 
 ## The Shape of the Proof
 
 `riscv_run` is stated for the ZisK program ZisK's transpiler builds of the bytes of an ELF file
-(below). It
-composes ZisK's own theorem, `ziskSystem_run` (an accepted proof gives a run of ZisK's
-machine that reaches `END_PC_ADDR`), with a simulation of the RISC-V run by ZisK's:
+(below). It composes ZisK's own theorem, `ziskSystem_run` (an accepted proof gives a run of ZisK's
+machine that reaches `END_PC_ADDR`), with a simulation of the RISC-V run by ZisK's: the states of
+the two runs are related (`Related`), step after step.
+
+```text
+RISC-V             s₀ ─add──▶ s₁ ───────add.uw──────▶ s₂ ─ecall: exit 0──▶ s₃
+                   ┆          ┆                       ┆                    ┆
+ZisK    z₀ ─BIOS─▶ zₜ ──────▶ zₜ₊₁ ─AND─▶ zₜ₊₂ ─ADD─▶ zₜ₊₃ ──────────────▶ zₜ₊₄ ─BIOS─▶ END_PC_ADDR
+```
+
+RISC-V's run is on top, ZisK's below, and `┆` joins related states. ZisK's BIOS runs before the
+program and after it, and some RISC-V instructions take two ZisK steps. The simulation has five parts:
 
 - **Start** (`start_exists`, `start_related`): the machine has a start, and it is related to ZisK's
   run once ZisK's BIOS has jumped to the program.
 - **Step** (`step_related`): each RISC-V step that goes on is matched by the one or two ZisK steps
   of its transpilation, and the states stay related, unless ZisK's step halts. It is proved by the
   instruction our decoder reads, from one theorem per kind. Each takes a step with any status and
-  says which it is: one that cannot fail goes on; a jump goes on, or fails where ZisK halts. The
-  kinds:
-  - the 49 register operations of the opcodes `OP` and `OP-32` that take one ZisK step
-    (`step_related_reg`): the base ones, M's, and those of Zba, Zbb, Zbs and Zbkb;
-  - the 4 `.uw` operations of Zba, which take two (`step_related_uw`);
-  - `jal`, `jalr` and the branches (`step_related_jal`, `step_related_jalr`,
-    `step_related_branch`), `jalr` in one ZisK step or two, when ZisK's jumps are from and to
-    addresses below `2³²` (`JumpsUntil`), as an accepted proof's are (`jumpsUntil_of_run`). A
-    target `4k + 2` traps (`interpret_try_step_trap`), and a step that lands at `TRAP_ADDR` fails;
-    ZisK then lands where its program has no instruction (`Translates.holes`), and halts;
-  - the loads and the stores (`step_related_load`, `step_related_store`), when ZisK's access is
-    in its regions and its writes in its RAM (`InRegionsUntil`), as an accepted proof's are
-    (`inRegionsUntil_of_noFail`).
-  - the operations with an immediate (`step_related_imm`), the shifts by an immediate, Zbb's
-    rotations and Zbs's bit operations by one included (`step_related_shift`), the operations on
-    one register of Zbb and Zbkb (`step_related_unary`), `lui` and `auipc` (`step_related_lui`,
-    `step_related_auipc`), and the fences, which do nothing on either side
-    (`step_related_fence`);
-  - `ecall`, which is an exit (below), or breaks.
-- **Halt** (`step_halt`): on a word the transpiler makes a halt (`ebreak`, a reserved word), ZisK
-  halts, whatever RISC-V does.
-- **Failure** (`step_failure`): a RISC-V step that fails is matched by a ZisK step that halts or
-  accesses memory outside ZisK's regions, neither of which ZisK can prove. It is proved from the
-  same theorems as `step_related`.
+  says which it is: one that cannot fail goes on; a jump goes on, or fails where ZisK halts.
+- **Halt** (`step_halt`): on a word the transpiler makes a halt, ZisK halts, whatever RISC-V does.
+- **Failure** (`step_failure`): a RISC-V step that fails is matched by a ZisK step that fails, which ZisK cannot prove.
 - **Exit** (`step_exit_success`, `step_exit_error`): an exit with code 0 is matched by ZisK
   publishing the same output words and ending; an exit with another code, by ZisK never ending
-  without failing first. The program returns to the BIOS (`publishesFrom_of_return`), or makes the
-  exit system call, whose transpilation jumps to the BIOS's handler (`bios_exit_zero`,
-  `bios_exit_halt`).
+  without failing first. The program returns to the BIOS, or makes the
+  exit system call, whose transpilation jumps to the BIOS's handler.
 - **Run** (`simulate`, `simulate_spec`): the RISC-V run ZisK's follows, each of its steps matched
-  with a step of ZisK's run, its free input ZisK's free value there (`simFree`). By induction, it
+  with a step of ZisK's run, its free input ZisK's free value there. By induction, it
   has broken, or exited with code 0 and ZisK's outputs, or goes on related to ZisK's run. ZisK's
   run reaches `END_PC_ADDR` and stays there (`bios_end`), where the program has no code: so the
   RISC-V run cannot go on forever without breaking.
 
-ZisK's run is a function of its input and free values, so the run `ziskSystem_run` gives is the one
-the simulation follows. It ends, and no step of it fails (`NoFail`), so the RISC-V run cannot have
-failed: it exited with code 0.
-
-The start and the exits go through ZisK's BIOS (`Zisk/ISA/Bios.lean`), checked against the ROM rows
-ZisK's `rom_layout.rs` builds: its theorems say what ZisK's run does there (`bios_start`,
-`bios_output`, `bios_exit_zero`, `bios_exit_halt`, `bios_ecall_return`).
-
 ## The Transpiler of an ELF File
 
-The simulation holds for any ZisK program that is the transpilation of the RISC-V program
-(`Translates`) and valid (`Program.Valid`): `riscv_run_of_translates`, which will apply to ZisK's
-own ROM once its optimizer is verified. `Transpiler/Elf.lean` builds one the way ZisK's transpiler
-(`elf2rom`) does, from what it takes of an ELF file (`ElfPayload`: the entry, and the executable,
-read-only and writable segments): `transpileElf`. It puts the BIOS, the translation of each word of
-the code, with the internal addresses ZisK's counter hands out, and the data rows of the read-only
-segments, merged and padded as `merge_ro_sections` does, and of the others, trimmed, merged and cut
-as `normalize_rw_data_sections` does. The same payload is a RISC-V program (`ElfPayload.toRv`).
+The simulation works for any valid ZisK program that is a transpilation of the RISC-V program. To
+connect it to real files, this folder rebuilds ZisK's transpiler in Lean, in three steps:
 
-`Transpiler/ElfValid.lean` proves that, for every payload ZisK's transpiler accepts
-(`ElfPayload.WellFormed`) whose program fits in the ROM (`ElfPayload.Fits`), `transpileElf` is the
-transpilation of the payload's RISC-V program (`transpileElf_translates`), and valid
-(`transpileElf_valid`): such a program exists (`exists_translation`).
+- **Reading the file** (`Transpiler/ElfFile.lean`): from the bytes of an ELF file, it takes what
+  ZisK takes, the entry point, the code and the data, parsing them as ZisK does. It then makes
+  ZisK's own checks: where the entry is, where the read-only data sits, and how it is aligned.
+- **Building the program** (`Transpiler/Elf.lean`): it lays the ZisK program out as ZisK does: the
+  BIOS, the translation of each word of code, and the read-only data. An instruction that takes two
+  ZisK steps gets its second at an internal address, handed out as ZisK hands them out.
+- **Checking it** (`Transpiler/ElfValid.lean`): whenever the file is one ZisK accepts and its
+  program fits in the ROM, the program built is valid and is a transpilation of the file's RISC-V
+  program.
 
-`Transpiler/ElfFile.lean` reads the payload of the file's bytes as ZisK does
-(`collect_elf_payload_from_bytes`, with the `elf` crate's parsing): `collectElfPayload`. With
-`elf2rom`'s own checks of it (the entry, where the read-only segments are, the alignment of the
-merged ones) and `transpileElf`, it is the whole transpiler: `elf2rom`. What it accepts is a payload
-the proof covers, whose program fits in the ROM (`elf2rom_ok`). `riscv_run` assumes only that
-`elf2rom` accepts the file, and is `riscv_run_of_translates` for its program.
+It is ZisK's transpiler in its default build, for a program that does not call ZisK's library (no
+zkvmcalls). It differs from it in four ways:
 
-It is ZisK's transpiler in its default build, for a program that makes no zkvmcall (no ZisK library
-is merged), with these differences:
+- **No ROM optimizer.** After building the ROM, ZisK optimizes it: it simplifies instructions,
+  shortcuts chains of jumps, and folds constants and addresses. The Lean transpiler stops before
+  that, at the ROM ZisK builds with the optimizer turned off.
+- **Readable code, in whole instructions.** Code that can be run but not read is rejected, where
+  ZisK accepts it with a warning (see [12](#12-execute-only-code-is-not-readable)). Code must also
+  be a whole number of 4-byte instructions; ZisK now checks this too.
+- **A program that fits.** A program too large for the ROM is rejected, where ZisK leaves it to the
+  prover to fail.
+- **Words left out.** Atomics, CSR instructions and illegal words get no ZisK instruction, where
+  ZisK translates the atomics and the CSR instructions. A program that reaches one of them is
+  outside what the theorem covers (see [11](#11-code-runs-only-from-what-was-transpiled)), and the
+  proof asks nothing of those words, so ZisK's own ROM still counts as a transpilation.
 
-- **Before the ROM optimizer.** ZisK runs `optimize_rom` on the ROM it builds (simplification, jump
-  threading, constant and address folding, constant indirect jumps). `transpileElf` is the ROM
-  before it, which ZisK builds with `RomOptPasses::NONE`. The passes are to be verified on their
-  own.
-- **Readable code, whole instructions.** `elf2rom` rejects an executable segment that is not
-  readable (see [12](#12-execute-only-code-is-not-readable)), which ZisK accepts with a warning. An
-  executable segment must also hold whole instructions, a multiple of 4 bytes, which ZisK now
-  checks too (it asked only for an even length).
-- **Fitting in the ROM.** `elf2rom` rejects a program whose instructions and data rows do not fit
-  in the ROM (`ElfPayload.Fits`), which ZisK leaves to the prover.
-- **Words our decoder does not read.** An atomic, a CSR instruction or an illegal word gets no
-  instruction, where ZisK translates the atomics and the CSR instructions, and counts their internal
-  steps. A run reaches none of them without breaking (`Breaks`), and `Translates` asks nothing of
-  them, so ZisK's own ROM is a transpilation too.
-
-`riscv_run` assumes nothing of ZisK's run beyond the accepted proof. That the run accesses no
-memory outside its regions, and writes none outside its RAM (`InRegionsUntil`), follows from
-`ziskSystem_run`: such an access is a failure of ZisK's machine (`State.Fails`), which no accepted
-proof shows, since the memory AIRs hold only the regions' words and `RomData` and `InputData` are
-read-only (`ziskSystem_accessRegions`).
+Finally, `riscv_run` assumes nothing of ZisK's run beyond the accepted proof. In particular, the
+run never touches memory outside ZisK's regions, nor writes outside its RAM: such an access is a
+failure of ZisK's machine, and no accepted proof shows one, since the memory AIRs hold only the
+regions' words, and the ROM and the input are read-only (see [5](#5-memory-three-regions)).
 
 ## Where ZisK and RISC-V Differ
 
@@ -124,9 +92,6 @@ has to state. Each one is handled in one of four ways:
   Compiled programs normally do not, but the user carries the assumption.
 - **Out of scope**: not handled yet. A program that does it is outside the theorem.
 
-Under each difference, **In the Lean** says where the statement handles it, and **Status** says
-whether we checked ZisK's side against its source, and where (paths in ZisK's repository).
-
 ### Summary
 
 | # | Difference | Handled by | In the Lean | Could ZisK change it? |
@@ -135,7 +100,7 @@ whether we checked ZisK's side against its source, and where (paths in ZisK's re
 | [2](#2-a-trap-ends-the-run) | A trap ends the run | Machine | `TRAP_ADDR`, `step` | Possibly: trap to a handler |
 | [3](#3-ecall-overwrites-ra) | `ecall` overwrites `ra` | Precondition | `Breaks` | **Yes**: keep `ra`, use `mepc` |
 | [4](#4-where-a-run-starts-and-how-it-ends) | Where a run starts and how it ends | Machine | `IsStart`, `step`, `bios` | Not needed: a convention |
-| [5](#5-memory-three-regions) | Memory: three regions | Profile | `InRegionsUntil` | Not needed |
+| [5](#5-memory-three-regions) | Memory: three regions | Profile | `step_failure`, `State.Fails` | Not needed |
 | [6](#6-zisks-registers-live-in-the-ram) | ZisK's registers live in the RAM | Precondition (or profile) | `Breaks` | **Yes**: keep them out of the program's RAM |
 | [7](#7-csrs-are-plain-memory-cells) | CSRs are plain memory cells | Precondition | `Breaks` | Partly |
 | [8](#8-zisks-calls-hijack-csr-numbers) | ZisK's calls hijack CSR numbers | Out of scope | `Breaks` | **Yes**: a custom extension, or `ecall` |
