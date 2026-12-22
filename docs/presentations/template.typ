@@ -7,6 +7,15 @@
 #import "@preview/touying:0.7.4": *
 
 
+// === Fonts ===
+
+// The text and code fonts: Avenir Next and Menlo, which ship with macOS, unless the compile says
+// otherwise (`--input text-font=…`, `--input code-font=…`), as the Makefile does on other systems.
+// One family each, so a system without it gets one warning, not one per fallback.
+#let text-font = sys.inputs.at("text-font", default: "Avenir Next")
+#let code-font = sys.inputs.at("code-font", default: "Menlo")
+
+
 // === Color Palette (Direct -- Rich Theme) ===
 
 #let palette = (
@@ -494,7 +503,7 @@
   body,
 ) = {
   set text(size: 18pt, fill: palette.ink)
-  show raw: set text(font: ("Menlo", "Monaco"))
+  show raw: set text(font: code-font)
   set heading(numbering: (..args) => none)
 
   show: touying-slides.with(

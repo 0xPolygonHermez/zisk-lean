@@ -786,6 +786,38 @@ end Main
 
 variable {p : ℕ} [Fact p.Prime] [Fact (2 ^ 36 < p)]
 
+/-- No two instructions of a valid program share an address in the field either: the addresses are
+below `2³²`, and `p` above. -/
+lemma Program.Valid.addrField {prog : Program} (hprog : prog.Valid) :
+    ∀ r < prog.size, ∀ s < prog.size, (prog.addr r : ZMod p) = prog.addr s → r = s := by
+  have hp := (Fact.out : 2 ^ 36 < p)
+  intro r hr s hs h
+  have := hprog.addrs r hr
+  have := hprog.addrs s hs
+  exact hprog.addr r hr s hs (natCast_inj (by omega) (by omega) h)
+
+/-- An integer in `[0, 2³²)` whose image in the field is the address of instruction `r` is that
+address. -/
+lemma Program.Valid.eq_addr {prog : Program} (hprog : prog.Valid) {r : ℕ} (hr : r < prog.size)
+    {pc : ℤ} (h0 : 0 ≤ pc) (h1 : pc < 2 ^ 32) (h : (pc : ZMod p) = prog.addr r) :
+    pc = prog.addr r := by
+  have hp := (Fact.out : 2 ^ 36 < p)
+  have := hprog.addrs r hr
+  have e : ((pc.toNat : ℕ) : ZMod p) = prog.addr r := by
+    rw [← h, ← Int.cast_natCast, Int.toNat_of_nonneg h0]
+  have := natCast_inj (p := p) (by omega) (by omega) e
+  omega
+
+/-- The instruction a valid program has at an integer address is the one the field holds at its
+image, for an address in `[0, 2³²)`. -/
+lemma Program.Valid.at_intCast {prog : Program} (hprog : prog.Valid) {pc : ℤ} (h0 : 0 ≤ pc)
+    (h1 : pc < 2 ^ 32) : prog.at (pc : ZMod p) = prog.at pc := by
+  rcases Program.at_cases' prog pc with ⟨r, hr, e, he⟩ | ⟨hno, he⟩
+  · rw [he, prog.at_eq hprog.addrField hr (by rw [← e]; push_cast; rfl)]
+  · rcases Program.at_cases' prog (pc : ZMod p) with ⟨r, hr, e, he'⟩ | ⟨-, he'⟩
+    · exact absurd (hprog.eq_addr hr h0 h1 e.symm).symm (hno r hr)
+    · rw [he, he']
+
 open Main in
 /-- Main on `N` rows, as data: its witness columns, its fixed columns `SEGMENT_L1` and
 `SEGMENT_STEP`, its air values, its constraints and its bus terms, transcribed from the PIL in
@@ -1029,6 +1061,51 @@ lemma halt_absurd {f : ZMod p} (h1 : (1 - (OP_HALT : ZMod p)) * (1 - f) = 0)
   exact hne 1 (by norm_num) (by simp [OP_HALT]) (by simpa using h1.symm)
 
 open Main in
+/-- On row `i` of an instance, a computed jump has `c[1] = 0`: the constraint `set_pc * c[1] = 0`,
+with `set_pc` the flag of the instruction the row reads from the ROM. -/
+lemma mainAir_narrow (N : ℕ) (prog : Program) (channels : Channels (ZMod p))
+    (h_rom : channels ROM_BUS_ID = (romChannel prog).toRaw) (hprog : prog.Valid)
+    (publics : ℕ → ZMod p) (inst : Instance (ZMod p))
+    (hc : (mainAir N).ConstraintsHold publics inst)
+    (hg : (mainAir N).Guarantees channels publics inst) {i : ℕ} (hi : i < N) :
+    (prog.at (pcVal inst i)).setPc = true → cVal inst i 1 = 0 := by
+  intro hset
+  have hp := (Fact.out : 2 ^ 36 < p)
+  have hi' : i < (mainAir N).N := hi
+  -- the row reads the ROM row `r`
+  obtain ⟨r, hr, hpc, -, -, -, -, -, -, -, -, -, hfl⟩ := romLookup_guarantees h_rom
+    (Air.guarantees_of_rowTerm hg (t := readRom) (by simp [Air.rowTerms, mainAir, readRom])
+      hi' trivial)
+  simp only [Main.pc, Air.eval_witness_cur _ _ hi'] at hpc
+  have hat : prog.at (pcVal inst i) = prog.instr r := prog.at_eq hprog.addrField hr hpc.symm
+  -- its flag `set_pc`, unpacked
+  have bool (x : Expr) (hx : boolean x ∈ (mainAir N).constraints) :
+      x.eval ((mainAir N).env publics inst) i *
+        (1 - x.eval ((mainAir N).env publics inst) i) = 0 := by
+    have e := hc _ hx i hi'
+    simpa only [boolean, Expr.eval_sub', Expr.eval_mul', Expr.eval_const, Int.cast_one, Int.cast_zero,
+      sub_zero] using e
+  simp only [romFlags, Expr.eval_add', Expr.eval_mul', Expr.eval_const, Int.cast_one,
+    Int.cast_ofNat] at hfl
+  obtain ⟨-, -, -, -, -, -, dS, -⟩ :=
+    (prog.instr r).flags_decode (by omega)
+    (bool aSrcImm (by simp [mainAir])) (bool aSrcMem (by simp [mainAir]))
+    (bool bSrcImm (by simp [mainAir])) (bool bSrcMem (by simp [mainAir]))
+    (bool isExternalOp (by simp [mainAir])) (bool storeMem (by simp [mainAir]))
+    (bool setPc (by simp [mainAir])) (bool storeInd (by simp [mainAir]))
+    (bool bSrcInd (by simp [mainAir])) (bool aSrcReg (by simp [mainAir]))
+    (bool bSrcReg (by simp [mainAir])) (bool storeReg (by simp [mainAir]))
+    (bool storePc (by simp [mainAir])) (bool m32 (by simp [mainAir]))
+    (bool isPrecompiled (by simp [mainAir])) hfl
+  rw [← hat, hset, Bool.toNat_true, Nat.cast_one] at dS
+  -- `set_pc * c[1] = 0`
+  have e := hc setPcC1 (by simp [mainAir]) i hi'
+  simp only [setPcC1, setPc, Main.c, Expr.eval_sub', Expr.eval_mul', Expr.eval_const,
+    Int.cast_zero, sub_zero, Air.eval_witness_cur _ _ hi'] at e dS
+  rw [dS, one_mul] at e
+  exact e
+
+open Main in
 /-- Row `i` of an instance is one step of the machine, from any memory its loads agree with: from
 its program counter, the previous result in 32-bit limbs and that memory, a step reaches `next_pc`,
 the row's result, also in 32-bit limbs, and the memory with the result stored, if it is; and its
@@ -1036,22 +1113,26 @@ operands are the step's. It needs the row's constraints and its guarantees on th
 and the ROM bus. -/
 theorem mainAir_step (N : ℕ) (prog : Program) (channels : Channels (ZMod p))
     (h_op : channels OPERATION_BUS_ID = operation.toRaw)
-    (h_rom : channels ROM_BUS_ID = (romChannel prog).toRaw) (hprog : prog.Valid p)
+    (h_rom : channels ROM_BUS_ID = (romChannel prog).toRaw) (hprog : prog.Valid)
     (publics : ℕ → ZMod p) (inst : Instance (ZMod p))
     (hc : (mainAir N).ConstraintsHold publics inst)
     (hg : (mainAir N).Guarantees channels publics inst)
     {i : ℕ} (hi : i < N) (h0 : (prevCVal inst i 0).val < 2 ^ 32)
-    (h1 : (prevCVal inst i 1).val < 2 ^ 32) (f : ℕ × ℕ) (mem regs : ℕ → ℕ)
+    (h1 : (prevCVal inst i 1).val < 2 ^ 32) {pcZ : ℤ} (hz0 : 0 ≤ pcZ) (hz1 : pcZ < 2 ^ 32)
+    (hzE : (pcZ : ZMod p) = pcVal inst i) (f : ℕ × ℕ) (mem regs : ℕ → ℕ)
     (hload : LoadsFrom (withFree mem f.1) (withFree mem f.2) regs inst i) :
     (cVal inst i 0).val < 2 ^ 32 ∧ (cVal inst i 1).val < 2 ^ 32 ∧
-      State.step prog f ⟨pcVal inst i, limbs (prevCVal inst i 0) (prevCVal inst i 1), mem, regs⟩ =
-        ⟨nextPcVal inst i, limbs (cVal inst i 0) (cVal inst i 1),
+      ((State.step prog f ⟨pcZ, limbs (prevCVal inst i 0) (prevCVal inst i 1), mem, regs⟩).pc :
+        ZMod p) = nextPcVal inst i ∧
+      State.step prog f ⟨pcZ, limbs (prevCVal inst i 0) (prevCVal inst i 1), mem, regs⟩ =
+        ⟨(State.step prog f ⟨pcZ, limbs (prevCVal inst i 0) (prevCVal inst i 1), mem, regs⟩).pc,
+          limbs (cVal inst i 0) (cVal inst i 1),
           (prog.at (pcVal inst i)).store (limbs (aVal inst i 0) (aVal inst i 1)) mem
             (limbs (storeValueVal inst i 0) (storeValueVal inst i 1)),
           (prog.at (pcVal inst i)).storeRegs regs
             (limbs (storeValueVal inst i 0) (storeValueVal inst i 1))⟩ ∧
-      (⟨pcVal inst i, limbs (prevCVal inst i 0) (prevCVal inst i 1), mem, regs⟩ :
-        State p).OutputAgrees prog publics f ∧
+      (⟨pcZ, limbs (prevCVal inst i 0) (prevCVal inst i 1), mem, regs⟩ :
+        State).OutputAgrees prog f (publicOutput publics) ∧
       limbs (aVal inst i 0) (aVal inst i 1) =
         (prog.at (pcVal inst i)).srcA (limbs (prevCVal inst i 0) (prevCVal inst i 1))
           (withFree mem f.1) regs ∧
@@ -1071,7 +1152,13 @@ theorem mainAir_step (N : ℕ) (prog : Program) (channels : Channels (ZMod p))
   simp only [Main.pc, aImm, bImm, Main.op, storeOffset, jmp1, jmp2, indWidth,
     Air.eval_witness_cur _ _ hi'] at hpc ha0 ha1 hb0 hb1 hw hop hst hj1 hj2
   have hv := hprog.instr r hr
-  have hat : prog.at (pcVal inst i) = prog.instr r := prog.at_eq hprog.addr hr hpc.symm
+  have hat : prog.at (pcVal inst i) = prog.instr r := prog.at_eq hprog.addrField hr hpc.symm
+  -- the machine's program counter is the ROM row's address
+  have hpcZ : pcZ = prog.addr r := hprog.eq_addr hr hz0 hz1 (hzE.trans hpc)
+  have hatZ : prog.at pcZ = prog.instr r := by
+    rw [← hprog.at_intCast (p := p) hz0 hz1, hzE, hat]
+  have hval : pcZ.toNat = (pcVal inst i).val := by
+    rw [pcVal, hpc, val_natCast_of_lt (by have := hprog.addrs r hr; omega), hpcZ, Int.toNat_natCast]
   -- its flags, unpacked
   have bool (x : Expr) (hx : boolean x ∈ (mainAir N).constraints) :
       x.eval ((mainAir N).env publics inst) i *
@@ -1242,7 +1329,7 @@ theorem mainAir_step (N : ℕ) (prog : Program) (channels : Channels (ZMod p))
           (limbs (inst.witness (2 + 0) i) (inst.witness (2 + 1) i)) ∧
         flagVal inst i = (opFlag (prog.instr r).op (limbs (inst.witness 0 i) (inst.witness 1 i))
           (limbs (inst.witness (2 + 0) i) (inst.witness (2 + 1) i)) : ZMod p) ∧
-        OpPublic publics (prog.instr r).op (limbs (inst.witness 0 i) (inst.witness 1 i))
+        OpPublic (publicOutput publics) (prog.instr r).op (limbs (inst.witness 0 i) (inst.witness 1 i))
           (limbs (inst.witness (2 + 0) i) (inst.witness (2 + 1) i)) := by
     have dE' : isExternalOp.eval ((mainAir N).env publics inst) i = 1 := by
       simp only [isExternalOp, Air.eval_witness_cur _ _ hi']
@@ -1339,7 +1426,8 @@ theorem mainAir_step (N : ℕ) (prog : Program) (channels : Channels (ZMod p))
       rw [e0, e1]
       exact ⟨c0, c1, by simp [Instr.storeValue, hsp]⟩
     · rw [hsp, Bool.toNat_true, Nat.cast_one] at dSP
-      obtain ⟨hA32, hlo, hhi⟩ := hprog.storePc r hr hsp
+      obtain ⟨hlo, hhi⟩ := hprog.storePc r hr hsp
+      have hA32 := hprog.addrs r hr
       have hn := Int.toNat_of_nonneg hlo
       set n := ((prog.addr r : ℤ) + (prog.instr r).jmp2).toNat with hndef
       have e0 : storeValueVal inst i 0 = (n : ZMod p) := by
@@ -1356,20 +1444,32 @@ theorem mainAir_step (N : ℕ) (prog : Program) (channels : Channels (ZMod p))
       simp only [Instr.storeValue, hsp, ↓reduceIte, hpcv, limbs, ZMod.val_zero, mul_zero, add_zero,
         val_natCast_of_lt (show n < p by omega)]
       exact hndef.symm
-  refine ⟨c0, c1, ?_, ?_, ?_, ?_⟩
-  · -- the low limb of `c` is `c[0]`
-    have hlow : ((limbs (cVal inst i 0) (cVal inst i 1) % 2 ^ 32 : ℕ) : ZMod p) =
-        cVal inst i 0 := by
-      rw [limbs, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt c0, ZMod.natCast_zmod_val]
-    simp only [State.step, hat]
+  refine ⟨c0, c1, ?_, ?_, ?_, ?_, ?_⟩
+  · -- the next program counter is `next_pc`, in the field, with `c` its `c[0]`
+    -- where the jump is computed, as `c[1]` is then 0
+    have hlow : ((prog.instr r).setPc.toNat : ZMod p) *
+        ((limbs (cVal inst i 0) (cVal inst i 1) : ℕ) : ZMod p) =
+        ((prog.instr r).setPc.toNat : ZMod p) * cVal inst i 0 := by
+      cases hset : (prog.instr r).setPc with
+      | false => simp
+      | true =>
+        have h1 := mainAir_narrow N prog channels h_rom hprog publics inst hc hg hi (by rw [hat, hset])
+        rw [limbs, h1, ZMod.val_zero, mul_zero, add_zero, ZMod.natCast_zmod_val]
+    simp only [State.step, hatZ]
+    rw [hA', ← hB, hC]
+    simp only [← dS] at hlow
+    simp only [nextPc, Int.cast_add, Int.cast_mul, Int.cast_sub, Int.cast_one, Int.cast_natCast,
+      hzE, nextPcVal, ← hF, setPcVal, jmp1Val, jmp2Val, ← dS, ← hj1, ← hj2]
+    linear_combination hlow
+  · simp only [State.step, hatZ, hat]
     rw [hA', ← hB, hC]
     ext
-    · simp only [nextPc, nextPcVal, hlow, ← hF, setPcVal, jmp1Val, jmp2Val, ← dS, ← hj1, ← hj2]
     · rfl
-    · simp only [hV.2.2, aVal]
-    · simp only [hV.2.2]
+    · rfl
+    · simp only [hval, hV.2.2, aVal]
+    · simp only [hval, hV.2.2]
   · -- a `PUBOUT` writes the public output of its index
-    simp only [State.OutputAgrees, hat]
+    simp only [State.OutputAgrees, hatZ]
     rw [hA', ← hB]
     exact fun hext => (opg hext).2.2.2.2
   · -- the operands
@@ -1382,7 +1482,7 @@ open Main in
 /-- Row `i` of an instance reads the instruction at its program counter, a valid one, from its
 constraints and its guarantee on the ROM bus. -/
 lemma mainAir_reads (N : ℕ) (prog : Program) (channels : Channels (ZMod p))
-    (h_rom : channels ROM_BUS_ID = (romChannel prog).toRaw) (hprog : prog.Valid p)
+    (h_rom : channels ROM_BUS_ID = (romChannel prog).toRaw) (hprog : prog.Valid)
     (publics : ℕ → ZMod p) (inst : Instance (ZMod p))
     (hc : (mainAir N).ConstraintsHold publics inst)
     (hg : (mainAir N).Guarantees channels publics inst) {i : ℕ} (hi : i < N) :
@@ -1395,7 +1495,7 @@ lemma mainAir_reads (N : ℕ) (prog : Program) (channels : Channels (ZMod p))
       hi' trivial)
   simp only [Main.pc, aImm, bImm, Main.op, storeOffset, indWidth, Air.eval_witness_cur _ _ hi']
     at hpc ha0 hb0 hw hop hst
-  have hat : prog.at (pcVal inst i) = prog.instr r := prog.at_eq hprog.addr hr hpc.symm
+  have hat : prog.at (pcVal inst i) = prog.instr r := prog.at_eq hprog.addrField hr hpc.symm
   -- its flags, unpacked
   have bool (x : Expr) (hx : boolean x ∈ (mainAir N).constraints) :
       x.eval ((mainAir N).env publics inst) i *
@@ -1443,51 +1543,6 @@ lemma mainAir_reads (N : ℕ) (prog : Program) (channels : Channels (ZMod p))
   exact ⟨hprog.instr r hr, dE, hop, dAM, dBM, dSM, ha0, hb0, hst, dBI, dSI, hw, hind, dAR, dBR,
     dSR, dSP, dM⟩
 
-open Main in
-/-- On row `i` of an instance, a computed jump has `c[1] = 0`: the constraint `set_pc * c[1] = 0`,
-with `set_pc` the flag of the instruction the row reads from the ROM. -/
-lemma mainAir_narrow (N : ℕ) (prog : Program) (channels : Channels (ZMod p))
-    (h_rom : channels ROM_BUS_ID = (romChannel prog).toRaw) (hprog : prog.Valid p)
-    (publics : ℕ → ZMod p) (inst : Instance (ZMod p))
-    (hc : (mainAir N).ConstraintsHold publics inst)
-    (hg : (mainAir N).Guarantees channels publics inst) {i : ℕ} (hi : i < N) :
-    (prog.at (pcVal inst i)).setPc = true → cVal inst i 1 = 0 := by
-  intro hset
-  have hp := (Fact.out : 2 ^ 36 < p)
-  have hi' : i < (mainAir N).N := hi
-  -- the row reads the ROM row `r`
-  obtain ⟨r, hr, hpc, -, -, -, -, -, -, -, -, -, hfl⟩ := romLookup_guarantees h_rom
-    (Air.guarantees_of_rowTerm hg (t := readRom) (by simp [Air.rowTerms, mainAir, readRom])
-      hi' trivial)
-  simp only [Main.pc, Air.eval_witness_cur _ _ hi'] at hpc
-  have hat : prog.at (pcVal inst i) = prog.instr r := prog.at_eq hprog.addr hr hpc.symm
-  -- its flag `set_pc`, unpacked
-  have bool (x : Expr) (hx : boolean x ∈ (mainAir N).constraints) :
-      x.eval ((mainAir N).env publics inst) i *
-        (1 - x.eval ((mainAir N).env publics inst) i) = 0 := by
-    have e := hc _ hx i hi'
-    simpa only [boolean, Expr.eval_sub', Expr.eval_mul', Expr.eval_const, Int.cast_one, Int.cast_zero,
-      sub_zero] using e
-  simp only [romFlags, Expr.eval_add', Expr.eval_mul', Expr.eval_const, Int.cast_one,
-    Int.cast_ofNat] at hfl
-  obtain ⟨-, -, -, -, -, -, dS, -⟩ :=
-    (prog.instr r).flags_decode (by omega)
-    (bool aSrcImm (by simp [mainAir])) (bool aSrcMem (by simp [mainAir]))
-    (bool bSrcImm (by simp [mainAir])) (bool bSrcMem (by simp [mainAir]))
-    (bool isExternalOp (by simp [mainAir])) (bool storeMem (by simp [mainAir]))
-    (bool setPc (by simp [mainAir])) (bool storeInd (by simp [mainAir]))
-    (bool bSrcInd (by simp [mainAir])) (bool aSrcReg (by simp [mainAir]))
-    (bool bSrcReg (by simp [mainAir])) (bool storeReg (by simp [mainAir]))
-    (bool storePc (by simp [mainAir])) (bool m32 (by simp [mainAir]))
-    (bool isPrecompiled (by simp [mainAir])) hfl
-  rw [← hat, hset, Bool.toNat_true, Nat.cast_one] at dS
-  -- `set_pc * c[1] = 0`
-  have e := hc setPcC1 (by simp [mainAir]) i hi'
-  simp only [setPcC1, setPc, Main.c, Expr.eval_sub', Expr.eval_mul', Expr.eval_const,
-    Int.cast_zero, sub_zero, Air.eval_witness_cur _ _ hi'] at e dS
-  rw [dS, one_mul] at e
-  exact e
-
 /-- A row that runs `PUBOUT` is not a 32-bit one. -/
 lemma Main.m32_of_pubout {prog : Program} {inst : Instance (ZMod p)} {i : ℕ}
     (hr : Main.RowReads prog inst i) (hop : Main.opVal inst i = (OP_PUBOUT : ZMod p)) :
@@ -1513,20 +1568,25 @@ open Main in
 structure MainSpec (N : ℕ) (prog : Program) (publics : ℕ → ZMod p) (inst : Instance (ZMod p)) :
     Prop where
   /-- Every row is one step of the machine, from any memory and free values its loads agree with:
-  from its program counter, the previous result in 32-bit limbs and the memory, a step reaches
-  `next_pc`, the row's result in 32-bit limbs, and the memory with it stored, if it is; it writes
-  only the public outputs the public inputs hold; and its operands are the step's. -/
+  from a program counter in `[0, 2³²)` that is its `pc` in the field, the previous result in 32-bit
+  limbs and the memory, a step reaches a program counter that is `next_pc` in the field, the row's
+  result in 32-bit limbs, and the memory with it stored, if it is; it writes only the public
+  outputs the public inputs hold; and its operands are the step's. -/
   step : ∀ i < N, (prevCVal inst i 0).val < 2 ^ 32 → (prevCVal inst i 1).val < 2 ^ 32 →
+    ∀ pcZ : ℤ, 0 ≤ pcZ → pcZ < 2 ^ 32 → (pcZ : ZMod p) = pcVal inst i →
     ∀ f mem regs, LoadsFrom (withFree mem f.1) (withFree mem f.2) regs inst i →
     (cVal inst i 0).val < 2 ^ 32 ∧ (cVal inst i 1).val < 2 ^ 32 ∧
-      State.step prog f ⟨pcVal inst i, limbs (prevCVal inst i 0) (prevCVal inst i 1), mem, regs⟩ =
-        ⟨nextPcVal inst i, limbs (cVal inst i 0) (cVal inst i 1),
+      ((State.step prog f ⟨pcZ, limbs (prevCVal inst i 0) (prevCVal inst i 1), mem, regs⟩).pc :
+        ZMod p) = nextPcVal inst i ∧
+      State.step prog f ⟨pcZ, limbs (prevCVal inst i 0) (prevCVal inst i 1), mem, regs⟩ =
+        ⟨(State.step prog f ⟨pcZ, limbs (prevCVal inst i 0) (prevCVal inst i 1), mem, regs⟩).pc,
+          limbs (cVal inst i 0) (cVal inst i 1),
           (prog.at (pcVal inst i)).store (limbs (aVal inst i 0) (aVal inst i 1)) mem
             (limbs (storeValueVal inst i 0) (storeValueVal inst i 1)),
           (prog.at (pcVal inst i)).storeRegs regs
             (limbs (storeValueVal inst i 0) (storeValueVal inst i 1))⟩ ∧
-      (⟨pcVal inst i, limbs (prevCVal inst i 0) (prevCVal inst i 1), mem, regs⟩ :
-        State p).OutputAgrees prog publics f ∧
+      (⟨pcZ, limbs (prevCVal inst i 0) (prevCVal inst i 1), mem, regs⟩ :
+        State).OutputAgrees prog f (publicOutput publics) ∧
       limbs (aVal inst i 0) (aVal inst i 1) =
         (prog.at (pcVal inst i)).srcA (limbs (prevCVal inst i 0) (prevCVal inst i 1))
           (withFree mem f.1) regs ∧
@@ -1570,14 +1630,14 @@ lemma mainSpec_of (N : ℕ) (prog : Program) (channels : Channels (ZMod p))
       (rangeChannel 0 (MAX_STEPS / N - 1)).toRaw)
     (h_rom : channels ROM_BUS_ID = (romChannel prog).toRaw)
     (h24 : channels (rangeBusId 0 (2 ^ 24 - 1)) = (rangeChannel 0 (2 ^ 24 - 1)).toRaw)
-    (hprog : prog.Valid p) (publics : ℕ → ZMod p) (inst : Instance (ZMod p))
+    (hprog : prog.Valid) (publics : ℕ → ZMod p) (inst : Instance (ZMod p))
     (hc : (mainAir N).ConstraintsHold publics inst)
     (hg : (mainAir N).Guarantees channels publics inst) :
     MainSpec N prog publics inst := by
   constructor
-  · intro i hi h0 h1 f mem hload
+  · intro i hi h0 h1 pcZ hz0 hz1 hzE f mem regs hload
     exact mainAir_step N prog channels h_op h_rom hprog publics inst hc hg hi
-      h0 h1 f mem hload
+      h0 h1 hz0 hz1 hzE f mem regs hload
   · -- consecutive rows: the program counter moves to the next instruction
     intro i hi
     have hi' : i + 1 < (mainAir N).N := hi
@@ -1810,7 +1870,7 @@ theorem mainAir_soundness (N : ℕ) (prog : Program) (channels : Channels (ZMod 
     (h_mem : channels MEMORY_BUS_ID = memory.toRaw)
     (h_cont : channels MAIN_CONTINUATION_BUS_ID =
       mainContinuation.toRaw)
-    (hprog : prog.Valid p) :
+    (hprog : prog.Valid) :
     (mainAir N).Soundness channels rank (MainSpec N prog) := by
   apply Air.soundness_of_rows
   · intro publics inst hc i hi x hx _
@@ -2111,7 +2171,7 @@ rows read the ROM, has multiplicities `0`, `1` and `-1` only, and pushes and pul
 indirectly, nor the value stored both ways, is the program's. And it needs a row, for the
 constraint that `is_last_segment` is 0 or 1. -/
 lemma mainAir_ledger {prog : Program} {channels : Channels (ZMod p)}
-    (h_rom : channels ROM_BUS_ID = (romChannel prog).toRaw) (hprog : prog.Valid p) (hN : 0 < N)
+    (h_rom : channels ROM_BUS_ID = (romChannel prog).toRaw) (hprog : prog.Valid) (hN : 0 < N)
     {bus : ℕ} (hbus : bus ∈ [MAIN_CONTINUATION_BUS_ID, MEMORY_BUS_ID])
     (hc : (mainAir N).ConstraintsHold publics inst)
     (hg : (mainAir N).Guarantees channels publics inst) :
@@ -2210,7 +2270,7 @@ def mainFormal (N : ℕ) (prog : Program) (channels : Channels (ZMod p)) {commit
     (h24 : channels (rangeBusId 0 (2 ^ 24 - 1)) = (rangeChannel 0 (2 ^ 24 - 1)).toRaw)
     (h_mem : channels MEMORY_BUS_ID = memory.toRaw)
     (h_cont : channels MAIN_CONTINUATION_BUS_ID = mainContinuation.toRaw)
-    (hprog : prog.Valid p) (hN : 0 < N) : FormalAir (ZMod p) channels commitment where
+    (hprog : prog.Valid) (hN : 0 < N) : FormalAir (ZMod p) channels commitment where
   air := mainAir N
   Spec := MainSpec N prog
   soundness rank _ := Air.soundness_of_cached_nil rfl <|

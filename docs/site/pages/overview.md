@@ -4,7 +4,7 @@ This site explains a machine-checked proof that part of ZisK's constraint system
 
 ## The Result
 
-Everything in the repository builds up to one theorem. If the verifier accepts the ZisK system of a valid program, then there are an input and free values such that the program, run from its boot address on them, stops at `END_PC_ADDR` within `MAX_STEPS` steps without halting on an error, and the public outputs are exactly what it writes on the way. That holds however many segments the prover splits the run into.
+Everything in the repository builds up to one theorem. If the verifier accepts the ZisK system of a valid program, then there are an input and free values such that the program, run from its boot address on them, stops at `END_PC_ADDR` within `MAX_STEPS` steps with no step failing ([[Zisk.State.Fails]]), and the public outputs are exactly what it writes on the way. That holds however many segments the prover splits the run into.
 
 {{decl Zisk.ziskSystem_run}}
 

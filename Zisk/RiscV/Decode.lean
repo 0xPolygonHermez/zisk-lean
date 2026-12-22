@@ -112,6 +112,22 @@ lemma immS_natAbs (w : ℕ) : (immS w).natAbs < 2 ^ 32 := by
   have := sext_natAbs_le (n := 12) (x := bits w 25 7 * 2 ^ 5 + bits w 7 5) (by omega)
   unfold immS; omega
 
+/-- The B-type immediate is below `2³²` in size. -/
+lemma immB_natAbs (w : ℕ) : (immB w).natAbs < 2 ^ 32 := by
+  have := bits_lt w 31 1; have := bits_lt w 7 1; have := bits_lt w 25 6; have := bits_lt w 8 4
+  have := sext_natAbs_le (n := 13)
+    (x := bits w 31 1 * 2 ^ 12 + bits w 7 1 * 2 ^ 11 + bits w 25 6 * 2 ^ 5 + bits w 8 4 * 2)
+    (by omega)
+  unfold immB; omega
+
+/-- The J-type immediate is below `2³²` in size. -/
+lemma immJ_natAbs (w : ℕ) : (immJ w).natAbs < 2 ^ 32 := by
+  have := bits_lt w 31 1; have := bits_lt w 12 8; have := bits_lt w 20 1; have := bits_lt w 21 10
+  have := sext_natAbs_le (n := 21)
+    (x := bits w 31 1 * 2 ^ 20 + bits w 12 8 * 2 ^ 12 + bits w 20 1 * 2 ^ 11 + bits w 21 10 * 2)
+    (by omega)
+  unfold immJ; omega
+
 /-! ## The Instructions -/
 
 /-- The register-register operations. -/

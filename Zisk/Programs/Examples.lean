@@ -1,3 +1,4 @@
+import Zisk.ISA.InstrBuilder
 import Zisk.Programs.Run
 
 /-!
@@ -22,60 +23,16 @@ open PilLean
 
 open Zisk
 
-/-- Where an operand comes from: an immediate, the word of memory at a byte address, a register,
-or the last result `c`. -/
-inductive Src
-  /-- The immediate `v`. -/
-  | imm (v : ℕ)
-  /-- The word of memory at the byte address `addr`. -/
-  | mem (addr : ℕ)
-  /-- The register `r`, one of `r1` to `r39`. -/
-  | reg (r : ℕ)
-  /-- The result `c` of the last instruction. -/
-  | c
-
-/-- Whether the operand is an immediate. -/
-def Src.isImm : Src → Bool
-  | .imm _ => true
-  | _ => false
-
-/-- Whether the operand is a word of memory. -/
-def Src.isMem : Src → Bool
-  | .mem _ => true
-  | _ => false
-
-/-- Whether the operand is a register. -/
-def Src.isReg : Src → Bool
-  | .reg _ => true
-  | _ => false
-
-/-- The immediate, the address, or the register. -/
-def Src.val : Src → ℕ
-  | .imm v => v
-  | .mem a => a
-  | .reg r => r
-  | .c => 0
-
-/-- An instruction of the program: operation `op`, external or not, operands `a` and `b`, the
-jumps, the address the result is stored at, if any, whether it jumps to the result, and the
-register the result is stored to, if any. It is marked `m32` if its operation is a 32-bit one, as
-ZisK's instruction builder marks it. -/
-def instr (op : ℕ) (external : Bool) (a b : Src) (jmp1 jmp2 : ℤ) (store : Option ℕ := none)
-    (setPc : Bool := false) (toReg : Option ℕ := none) : Instr :=
-  ⟨op, external, a.isImm, a.isMem, a.val, b.isImm, b.isMem, b.val, store.isSome,
-    store.getD (toReg.getD 0), jmp1, jmp2, setPc, false, 0, false, 0, 8, a.isReg, b.isReg,
-    toReg.isSome, false, decide (op ∈ m32Ops)⟩
-
 /-- Public outputs 1 to 31 written as 0 from address `start`. -/
 def zeroOutputs (start : ℕ) : List (ℕ × Instr) :=
-  (List.range 31).map fun j => (start + 4 * j, instr OP_PUBOUT true (.imm (j + 1)) (.imm 0) 0 4)
+  (List.range 31).map fun j => (start + 4 * j, instr OP_PUBOUT (.imm (j + 1)) (.imm 0) .none 0 4)
 
 /-- At `addr`, `FLAG`: `c = 0`, and its branch to `END_PC_ADDR`. -/
 def jumpToEnd (addr : ℕ) : ℕ × Instr :=
-  (addr, instr OP_FLAG false .c .c ((END_PC_ADDR : ℤ) - addr) 0)
+  (addr, instr OP_FLAG .lastC .lastC .none ((END_PC_ADDR : ℤ) - addr) 0)
 
 /-- At `END_PC_ADDR`, `FLAG` with no jump: the run stays there, with `c = 0`. -/
-def halt : ℕ × Instr := (END_PC_ADDR, instr OP_FLAG false .c .c 0 0)
+def halt : ℕ × Instr := (END_PC_ADDR, instr OP_FLAG .lastC .lastC .none 0 0)
 
 /-- The end of every example: outputs 1 to 31, then the jump to `END_PC_ADDR`. -/
 def epilogue : List (ℕ × Instr) := zeroOutputs 0x2004 ++ [jumpToEnd (0x2004 + 4 * 31), halt]
@@ -92,13 +49,12 @@ variable {p : ℕ} [Fact p.Prime] [Fact (2 ^ 36 < p)]
 ```
 -/
 def sumProg : Program := Program.ofList <|
-  [(BOOT_ADDR, instr OP_ADD true (.imm 2) (.imm 3) 0 0x1000),
-    (0x2000, instr OP_PUBOUT true (.imm 0) .c 0 4)] ++ epilogue
+  [(BOOT_ADDR, instr OP_ADD (.imm 2) (.imm 3) .none 0 0x1000),
+    (0x2000, instr OP_PUBOUT (.imm 0) .lastC .none 0 4)] ++ epilogue
 
-omit [Fact p.Prime] in
 /-- `sumProg` is a valid program Main can run. -/
-lemma sumProg_valid : sumProg.Valid p :=
-  Program.valid_of_check (by have := (Fact.out : 2 ^ 36 < p); omega) (by decide) (by decide)
+lemma sumProg_valid : sumProg.Valid :=
+  Program.valid_of_check (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
 
 /-- Every accepted proof of `sumProg` has public output 0 equal to 5, and the others 0. -/
@@ -109,7 +65,7 @@ theorem sumProg_outputs (N M : ℕ) (hN : 0 < N) (hN_max : N ≤ MAX_STEPS)
       (ziskSystem (p := p) N M hN hM sumProg sumProg_valid).system.Accepts publics w
         sumProg.romCommitment) :
     ∀ i < NUM_PUBLIC_OUTPUTS, publicOutput publics i = if i = 0 then 5 else 0 :=
-  outputs_of_run sumProg_valid (by decide) _ (n := 34) (by unfold InRange; decide +kernel)
+  outputs_of_run sumProg_valid _ (n := 34) (by unfold InRange; decide +kernel)
     (by unfold ReadsNoInput; decide +kernel)
     (by decide +kernel) (by unfold PuboutOk; decide +kernel) N M hN hN_max hM hpM publics w accepts
 
@@ -124,14 +80,14 @@ theorem sumProg_outputs (N M : ℕ) (hN : 0 < N) (hN_max : N ≤ MAX_STEPS)
 ```
 -/
 def maxProg : Program := Program.ofList <|
-  [(BOOT_ADDR, instr OP_LTU true (.imm 3) (.imm 7) 0x1000 0x2000),
-    (0x2000, instr OP_PUBOUT true (.imm 0) (.imm 7) 0 4),
-    (0x3000, instr OP_PUBOUT true (.imm 0) (.imm 3) 0 (0x2004 - 0x3000))] ++ epilogue
+  [(BOOT_ADDR, instr OP_LTU (.imm 3) (.imm 7) .none 0x1000 0x2000),
+    (0x2000, instr OP_PUBOUT (.imm 0) (.imm 7) .none 0 4),
+    (0x3000, instr OP_PUBOUT (.imm 0) (.imm 3) .none 0 (0x2004 - 0x3000))] ++ epilogue
 
 omit [Fact p.Prime] in
 /-- `maxProg` is a valid program Main can run. -/
-lemma maxProg_valid : maxProg.Valid p :=
-  Program.valid_of_check (by have := (Fact.out : 2 ^ 36 < p); omega) (by decide) (by decide)
+lemma maxProg_valid : maxProg.Valid :=
+  Program.valid_of_check (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
 
 /-- Every accepted proof of `maxProg` has public output 0 equal to 7, and the others 0: the branch
@@ -143,7 +99,7 @@ theorem maxProg_outputs (N M : ℕ) (hN : 0 < N) (hN_max : N ≤ MAX_STEPS)
       (ziskSystem (p := p) N M hN hM maxProg maxProg_valid).system.Accepts publics w
         maxProg.romCommitment) :
     ∀ i < NUM_PUBLIC_OUTPUTS, publicOutput publics i = if i = 0 then 7 else 0 :=
-  outputs_of_run maxProg_valid (by decide) _ (n := 34) (by unfold InRange; decide +kernel)
+  outputs_of_run maxProg_valid _ (n := 34) (by unfold InRange; decide +kernel)
     (by unfold ReadsNoInput; decide +kernel)
     (by decide +kernel) (by unfold PuboutOk; decide +kernel) N M hN hN_max hM hpM publics w accepts
 
@@ -158,14 +114,14 @@ theorem maxProg_outputs (N M : ℕ) (hN : 0 < N) (hN_max : N ≤ MAX_STEPS)
 ```
 -/
 def jumpProg : Program := Program.ofList <|
-  [(BOOT_ADDR, instr OP_ADD true (.imm 0x3000) (.imm 0x10) 0 0x1000),
-    (0x2000, instr OP_COPYB false .c .c 0 0 (setPc := true)),
-    (0x3010, instr OP_PUBOUT true (.imm 0) .c 0 (0x2004 - 0x3010))] ++ epilogue
+  [(BOOT_ADDR, instr OP_ADD (.imm 0x3000) (.imm 0x10) .none 0 0x1000),
+    (0x2000, instr OP_COPYB .lastC .lastC .none 0 0 (setPc := true)),
+    (0x3010, instr OP_PUBOUT (.imm 0) .lastC .none 0 (0x2004 - 0x3010))] ++ epilogue
 
 omit [Fact p.Prime] in
 /-- `jumpProg` is a valid program Main can run. -/
-lemma jumpProg_valid : jumpProg.Valid p :=
-  Program.valid_of_check (by have := (Fact.out : 2 ^ 36 < p); omega) (by decide) (by decide)
+lemma jumpProg_valid : jumpProg.Valid :=
+  Program.valid_of_check (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
 
 /-- Every accepted proof of `jumpProg` has public output 0 equal to `0x3010`, and the others 0:
@@ -177,7 +133,7 @@ theorem jumpProg_outputs (N M : ℕ) (hN : 0 < N) (hN_max : N ≤ MAX_STEPS)
       (ziskSystem (p := p) N M hN hM jumpProg jumpProg_valid).system.Accepts publics w
         jumpProg.romCommitment) :
     ∀ i < NUM_PUBLIC_OUTPUTS, publicOutput publics i = if i = 0 then 0x3010 else 0 :=
-  outputs_of_run jumpProg_valid (by decide) _ (n := 35) (by unfold InRange; decide +kernel)
+  outputs_of_run jumpProg_valid _ (n := 35) (by unfold InRange; decide +kernel)
     (by unfold ReadsNoInput; decide +kernel)
     (by decide +kernel) (by unfold PuboutOk; decide +kernel) N M hN hN_max hM hpM publics w accepts
 
@@ -195,15 +151,15 @@ parameter to a free-input call, which runs as `COPYB`: `c = 7`.
 ```
 -/
 def guardProg : Program := Program.ofList <|
-  [(BOOT_ADDR, instr OP_FCALL_PARAM false (.imm 1) (.imm 7) 0 8),
-    (0x1008, instr OP_LTU true .c (.imm 10) (0x2000 - 0x1008) 8),
-    (0x1010, instr OP_HALT false (.imm 0) (.imm 0) 4 4),
-    (0x2000, instr OP_PUBOUT true (.imm 0) .c 0 4)] ++ epilogue
+  [(BOOT_ADDR, instr OP_FCALL_PARAM (.imm 1) (.imm 7) .none 0 8),
+    (0x1008, instr OP_LTU .lastC (.imm 10) .none (0x2000 - 0x1008) 8),
+    (0x1010, instr OP_HALT (.imm 0) (.imm 0) .none 4 4),
+    (0x2000, instr OP_PUBOUT (.imm 0) .lastC .none 0 4)] ++ epilogue
 
 omit [Fact p.Prime] in
 /-- `guardProg` is a valid program Main can run. -/
-lemma guardProg_valid : guardProg.Valid p :=
-  Program.valid_of_check (by have := (Fact.out : 2 ^ 36 < p); omega) (by decide) (by decide)
+lemma guardProg_valid : guardProg.Valid :=
+  Program.valid_of_check (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
 
 /-- Every accepted proof of `guardProg` has public output 0 equal to `1`, the result of `7 < 10`,
@@ -215,7 +171,7 @@ theorem guardProg_outputs (N M : ℕ) (hN : 0 < N) (hN_max : N ≤ MAX_STEPS)
       (ziskSystem (p := p) N M hN hM guardProg guardProg_valid).system.Accepts publics w
         guardProg.romCommitment) :
     ∀ i < NUM_PUBLIC_OUTPUTS, publicOutput publics i = if i = 0 then 1 else 0 :=
-  outputs_of_run guardProg_valid (by decide) _ (n := 35) (by unfold InRange; decide +kernel)
+  outputs_of_run guardProg_valid _ (n := 35) (by unfold InRange; decide +kernel)
     (by unfold ReadsNoInput; decide +kernel)
     (by decide +kernel) (by unfold PuboutOk; decide +kernel) N M hN hN_max hM hpM publics w accepts
 
@@ -235,16 +191,15 @@ data:   ROM_ADDR: 5, 0, 0, 0 (read-only);  RAM_ADDR: 37, 0, 0, 0 (read-write)
 ```
 -/
 def dataProg : Program := Program.ofList
-  ([(BOOT_ADDR, instr OP_COPYB false .c (.imm 0) 0 8),
-    (0x1008, instr OP_ADD true (.mem RAM_ADDR) (.mem ROM_ADDR) 0 (0x2000 - 0x1008)
-      (store := some RAM_ADDR)),
-    (0x2000, instr OP_PUBOUT true (.imm 0) (.mem RAM_ADDR) 0 4)] ++ epilogue)
+  ([(BOOT_ADDR, instr OP_COPYB .lastC (.imm 0) .none 0 8),
+    (0x1008, instr OP_ADD (.mem RAM_ADDR) (.mem ROM_ADDR) (.mem RAM_ADDR) 0 (0x2000 - 0x1008)),
+    (0x2000, instr OP_PUBOUT (.imm 0) (.mem RAM_ADDR) .none 0 4)] ++ epilogue)
   [⟨ROM_ADDR, true, 5, 0, 0, 0⟩, ⟨RAM_ADDR, false, 37, 0, 0, 0⟩]
 
 omit [Fact p.Prime] in
 /-- `dataProg` is a valid program Main can run. -/
-lemma dataProg_valid : dataProg.Valid p :=
-  Program.valid_of_check (by have := (Fact.out : 2 ^ 36 < p); omega) (by decide) (by decide)
+lemma dataProg_valid : dataProg.Valid :=
+  Program.valid_of_check (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
 
 /-- Every accepted proof of `dataProg` has public output 0 equal to `42`, and the others 0: the
@@ -256,7 +211,7 @@ theorem dataProg_outputs (N M : ℕ) (hN : 0 < N) (hN_max : N ≤ MAX_STEPS)
       (ziskSystem (p := p) N M hN hM dataProg dataProg_valid).system.Accepts publics w
         dataProg.romCommitment) :
     ∀ i < NUM_PUBLIC_OUTPUTS, publicOutput publics i = if i = 0 then 42 else 0 :=
-  outputs_of_run dataProg_valid (by decide) _ (n := 35) (by unfold InRange; decide +kernel)
+  outputs_of_run dataProg_valid _ (n := 35) (by unfold InRange; decide +kernel)
     (by unfold ReadsNoInput; decide +kernel)
     (by decide +kernel) (by unfold PuboutOk; decide +kernel) N M hN hN_max hM hpM publics w accepts
 
@@ -274,15 +229,15 @@ jumping over `END_PC_ADDR`.
 ```
 -/
 def regProg : Program := Program.ofList <|
-  [(BOOT_ADDR, instr OP_ADD true (.imm 2) (.imm 3) 0 8 (toReg := some 1)),
-    (0x1008, instr OP_ADD true (.reg 1) (.reg 1) 0 4 (toReg := some 2)),
-    (0x100c, instr OP_ADD true (.reg 2) (.imm 1) 0 4 (toReg := some 1)),
-    (0x1010, instr OP_PUBOUT true (.imm 0) (.reg 1) 0 (0x2004 - 0x1010))] ++ epilogue
+  [(BOOT_ADDR, instr OP_ADD (.imm 2) (.imm 3) (.reg 1) 0 8),
+    (0x1008, instr OP_ADD (.reg 1) (.reg 1) (.reg 2) 0 4),
+    (0x100c, instr OP_ADD (.reg 2) (.imm 1) (.reg 1) 0 4),
+    (0x1010, instr OP_PUBOUT (.imm 0) (.reg 1) .none 0 (0x2004 - 0x1010))] ++ epilogue
 
 omit [Fact p.Prime] in
 /-- `regProg` is a valid program Main can run. -/
-lemma regProg_valid : regProg.Valid p :=
-  Program.valid_of_check (by have := (Fact.out : 2 ^ 36 < p); omega) (by decide) (by decide)
+lemma regProg_valid : regProg.Valid :=
+  Program.valid_of_check (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
 
 /-- Every accepted proof of `regProg` has public output 0 equal to 11, and the others 0. -/
@@ -293,7 +248,7 @@ theorem regProg_outputs (N M : ℕ) (hN : 0 < N) (hN_max : N ≤ MAX_STEPS)
       (ziskSystem (p := p) N M hN hM regProg regProg_valid).system.Accepts publics w
         regProg.romCommitment) :
     ∀ i < NUM_PUBLIC_OUTPUTS, publicOutput publics i = if i = 0 then 11 else 0 :=
-  outputs_of_run regProg_valid (by decide) _ (n := 36) (by unfold InRange; decide +kernel)
+  outputs_of_run regProg_valid _ (n := 36) (by unfold InRange; decide +kernel)
     (by unfold ReadsNoInput; decide +kernel)
     (by decide +kernel) (by unfold PuboutOk; decide +kernel) N M hN hN_max hM hpM publics w accepts
 
@@ -312,17 +267,17 @@ written to output 0. The program starts by jumping over `END_PC_ADDR`.
 ```
 -/
 def loopProg : Program := Program.ofList <|
-  [(BOOT_ADDR, instr OP_COPYB false .c (.imm 10) 0 8 (toReg := some 1)),
-    (0x1008, instr OP_COPYB false .c (.imm 0) 0 4 (toReg := some 2)),
-    (0x100c, instr OP_ADD true (.reg 2) (.reg 1) 0 4 (toReg := some 2)),
-    (0x1010, instr OP_ADD true (.reg 1) (.imm (2 ^ 64 - 1)) 0 4 (toReg := some 1)),
-    (0x1014, instr OP_EQ true (.reg 1) (.imm 0) (0x2000 - 0x1014) (0x100c - 0x1014)),
-    (0x2000, instr OP_PUBOUT true (.imm 0) (.reg 2) 0 4)] ++ epilogue
+  [(BOOT_ADDR, instr OP_COPYB .lastC (.imm 10) (.reg 1) 0 8),
+    (0x1008, instr OP_COPYB .lastC (.imm 0) (.reg 2) 0 4),
+    (0x100c, instr OP_ADD (.reg 2) (.reg 1) (.reg 2) 0 4),
+    (0x1010, instr OP_ADD (.reg 1) (.imm (2 ^ 64 - 1)) (.reg 1) 0 4),
+    (0x1014, instr OP_EQ (.reg 1) (.imm 0) .none (0x2000 - 0x1014) (0x100c - 0x1014)),
+    (0x2000, instr OP_PUBOUT (.imm 0) (.reg 2) .none 0 4)] ++ epilogue
 
 omit [Fact p.Prime] in
 /-- `loopProg` is a valid program Main can run. -/
-lemma loopProg_valid : loopProg.Valid p :=
-  Program.valid_of_check (by have := (Fact.out : 2 ^ 36 < p); omega) (by decide) (by decide)
+lemma loopProg_valid : loopProg.Valid :=
+  Program.valid_of_check (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
 
 -- `loopProg_outputs`, that its public output 0 is `55`, is left out for now: checking its 65 steps
@@ -343,16 +298,17 @@ instruction may not access memory, so the program starts by jumping over `END_PC
 ```
 -/
 def echoProg : Program := Program.ofList <|
-  [(BOOT_ADDR, instr OP_COPYB false .c (.imm 0) 0 8),
-    (0x1008, instr OP_PUBOUT true (.imm 0) (.mem (INPUT_ADDR + 8)) 0 4),
-    (0x100c, instr OP_PUBOUT true (.imm 1) (.mem (INPUT_ADDR + 16)) 0 (0x2000 - 0x100c))] ++
-  (List.range 30).map (fun j => (0x2000 + 4 * j, instr OP_PUBOUT true (.imm (j + 2)) (.imm 0) 0 4)) ++
+  [(BOOT_ADDR, instr OP_COPYB .lastC (.imm 0) .none 0 8),
+    (0x1008, instr OP_PUBOUT (.imm 0) (.mem (INPUT_ADDR + 8)) .none 0 4),
+    (0x100c, instr OP_PUBOUT (.imm 1) (.mem (INPUT_ADDR + 16)) .none 0 (0x2000 - 0x100c))] ++
+  (List.range 30).map
+    (fun j => (0x2000 + 4 * j, instr OP_PUBOUT (.imm (j + 2)) (.imm 0) .none 0 4)) ++
   [jumpToEnd (0x2000 + 4 * 30), halt]
 
 omit [Fact p.Prime] in
 /-- `echoProg` is a valid program Main can run. -/
-lemma echoProg_valid : echoProg.Valid p :=
-  Program.valid_of_check (by have := (Fact.out : 2 ^ 36 < p); omega) (by decide) (by decide)
+lemma echoProg_valid : echoProg.Valid :=
+  Program.valid_of_check (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
 
 /-- Every accepted proof of `echoProg` shows, for some input: public outputs 0 and 1 are the first

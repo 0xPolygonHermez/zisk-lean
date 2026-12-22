@@ -1,12 +1,12 @@
-import Mathlib.Algebra.Field.ZMod
-import PilLean.Utils.Bytes
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Tactic.Positivity.Basic
+import PilLean.Utils.ByteRuns
 import Zisk.ISA.Opcodes
 
 /-!
 # Operations
 
-What each operation computes, what the flag it returns (`opResult`, `opFlag`),
-and what `PUBOUT` says about the public outputs (`OpPublic`).
+What each operation computes (`opResult`) and what the flag it returns (`opFlag`).
 -/
 
 namespace Zisk
@@ -15,15 +15,9 @@ open PilLean
 
 open PilLean.Utils
 
-variable {p : ℕ}
+/-! ## Sign Extension
 
-/-! ## Values in Limbs
-
-A 64-bit value is often given as two 32-bit limbs, as the public outputs are. A 32-bit result is
-sign-extended to 64 bits. -/
-
-/-- The number a pair of 32-bit limbs stands for. -/
-def limbs (lo hi : ZMod p) : ℕ := lo.val + 2 ^ 32 * hi.val
+A 32-bit result is sign-extended to 64 bits. -/
 
 /-- A 32-bit value sign-extended to 64 bits. -/
 def sext32 (x : ℕ) : ℕ := if x < 2 ^ 31 then x else x + (2 ^ 64 - 2 ^ 32)
@@ -33,16 +27,12 @@ def sext32 (x : ℕ) : ℕ := if x < 2 ^ 31 then x else x + (2 ^ 64 - 2 ^ 32)
 /-- The number of public outputs. -/
 def NUM_PUBLIC_OUTPUTS : ℕ := 32
 
-/-- The `i`-th public output. -/
-def publicOutput (publics : ℕ → ZMod p) (i : ℕ) : ℕ := limbs (publics (2 * i)) (publics (2 * i + 1))
-
-/-- What operation `op` on `a`, `b` says about the public outputs -/
-def OpPublic (publics : ℕ → ZMod p) (op a b : ℕ) : Prop :=
-  op = OP_PUBOUT → a < NUM_PUBLIC_OUTPUTS ∧ b = publicOutput publics a
+/-- What operation `op` on `a`, `b` says about the public outputs `out`, 64-bit words. -/
+def OpPublic (out : ℕ → ℕ) (op a b : ℕ) : Prop :=
+  op = OP_PUBOUT → a < NUM_PUBLIC_OUTPUTS ∧ b = out a
 
 /-- Operations other than `PUBOUT` say nothing about the public outputs. -/
-lemma opPublic_of_ne {publics : ℕ → ZMod p} {op a b : ℕ} (h : op ≠ OP_PUBOUT) :
-    OpPublic publics op a b :=
+lemma opPublic_of_ne {out : ℕ → ℕ} {op a b : ℕ} (h : op ≠ OP_PUBOUT) : OpPublic out op a b :=
   fun h' => absurd h' h
 
 /-! ## Comparisons, Additions and Bitwise Operations
@@ -389,6 +379,32 @@ lemma opResult_of_w {op a b : ℕ} (h : op ∈ wBaseOps) :
   by_cases hc : op ∈ cmpOps <;>
     simp only [opFlag, h4, hd, hc, false_or, wBase_add, e, h3, true_and, ite_true, ite_false]
 
+/-- A comparison gives 0 or 1, at any width. -/
+lemma aluResult_cmp_le_one {w op a b : ℕ} (h : op ∈ cmpOps) : aluResult w op a b ≤ 1 := by
+  simp only [cmpOps, List.mem_cons, List.not_mem_nil, or_false] at h
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp (config := {decide := true}) only [aluResult, ↓reduceIte] <;> split_ifs <;> omega
+
+/-- The flag an operation returns is 0 or 1. -/
+lemma opFlag_le_one (op a b : ℕ) : opFlag op a b ≤ 1 := by
+  by_cases ha : op ∈ aluOps
+  · rw [(opResult_of_alu (a := a) (b := b) ha).2]
+    split_ifs with hc
+    · exact aluResult_cmp_le_one hc
+    · omega
+  by_cases hw : op ∈ wOps
+  · obtain ⟨o, ho, rfl⟩ := List.mem_map.1 (wOps_eq_map ▸ hw)
+    rw [(opResult_of_w (a := a) (b := b) ho).2]
+    split_ifs with hc
+    · simp only [wResult, hc, ite_true]
+      exact aluResult_cmp_le_one hc
+    · omega
+  by_cases hd : op ∈ divOps
+  · rw [(opResult_of_div (a := a) (b := b) hd).2]
+    unfold divFlag; split_ifs <;> omega
+  have hc : op ∉ cmpOps := fun h => ha ((by decide : ∀ x ∈ cmpOps, x ∈ aluOps) op h)
+  simp [opFlag, hc, hw, hd]
+
 /-- The 64-bit comparisons, additions and bitwise operations are supported. -/
 lemma mem_supportedOps_of_alu {op : ℕ} (h : op ∈ aluOps) : op ∈ supportedOps := by
   simp [supportedOps, h]
@@ -455,5 +471,244 @@ lemma opResult_m32 {op : ℕ} (h : op ∈ m32Ops) (a b : ℕ) :
 lemma lt_of_mem_supportedOps {o : ℕ} (ho : o ∈ supportedOps) : o < 2 ^ 8 := by
   revert o
   decide
+
+/-! ## Every Result Is a Word
+
+On 64-bit operands, every operation computes a 64-bit value: the machine's values stay words. -/
+
+/-- A choice of two values below `n` is below `n`. -/
+lemma ite_lt_of {c : Prop} [Decidable c] {x y n : ℕ} (hx : c → x < n) (hy : ¬ c → y < n) :
+    (if c then x else y) < n := by
+  split_ifs with h
+  · exact hx h
+  · exact hy h
+
+/-- A sum of `n` bytes, the `k`-th weighted `256ᵏ`, is below `256ⁿ`. -/
+lemma sum_bytes_lt {f : ℕ → ℕ} {n : ℕ} (h : ∀ k < n, f k < 256) :
+    ∑ k ∈ Finset.range n, f k * 256 ^ k < 256 ^ n := by
+  rw [← bytesN_eq_sum]; exact bytesN_lt h
+
+/-- A byte with its bits reversed is a byte. -/
+lemma revByte_lt (x : ℕ) : revByte x < 256 := by
+  unfold revByte
+  calc ∑ j ∈ Finset.range 8, x / 2 ^ j % 2 * 2 ^ (7 - j)
+      ≤ ∑ j ∈ Finset.range 8, 1 * 2 ^ (7 - j) :=
+        Finset.sum_le_sum fun j _ => Nat.mul_le_mul_right _ (Nat.le_of_lt_succ (Nat.mod_lt _ (by norm_num)))
+    _ < 256 := by simp [Finset.sum_range_succ]
+
+/-- `n` bytes with their bits reversed are below `256ⁿ`. -/
+lemma brevBytes_lt (n x : ℕ) : brevBytes n x < 256 ^ n :=
+  sum_bytes_lt fun _ _ => revByte_lt _
+
+/-- 8 bytes in the opposite order are below `2⁶⁴`. -/
+lemma rev8_lt (x : ℕ) : rev8 x < 2 ^ 64 := by
+  unfold rev8
+  calc ∑ j ∈ Finset.range 8, x / 256 ^ j % 256 * 256 ^ (7 - j)
+      ≤ ∑ j ∈ Finset.range 8, 255 * 256 ^ (7 - j) :=
+        Finset.sum_le_sum fun j _ => Nat.mul_le_mul_right _ (Nat.le_of_lt_succ (Nat.mod_lt _ (by norm_num)))
+    _ < 2 ^ 64 := by simp [Finset.sum_range_succ]
+
+/-- 8 bytes each made `0` or `0xFF` are below `2⁶⁴`. -/
+lemma orcBytes_lt (x : ℕ) : orcBytes x < 2 ^ 64 :=
+  (sum_bytes_lt fun _ _ => by split_ifs <;> norm_num).trans_le (by norm_num)
+
+/-- A 32-bit value sign-extended is below `2⁶⁴`. -/
+lemma sext32_lt {x : ℕ} (h : x < 2 ^ 32) : sext32 x < 2 ^ 64 := by
+  unfold sext32; split_ifs <;> omega
+
+/-- The low `n ≤ 64` bits of a number, sign-extended, are below `2⁶⁴`. -/
+lemma sextBits_lt {n : ℕ} (hn : n ≤ 64) (x : ℕ) : sextBits n x < 2 ^ 64 := by
+  have h1 : x % 2 ^ n < 2 ^ n := Nat.mod_lt _ (by positivity)
+  have h2 : 2 ^ n ≤ 2 ^ 64 := Nat.pow_le_pow_right (by norm_num) hn
+  unfold sextBits; split_ifs <;> omega
+
+/-- An integer as a `w`-bit unsigned number is below `2ʷ`. -/
+lemma toUnsignedW_lt (w : ℕ) (x : ℤ) : toUnsignedW w x < 2 ^ w := by
+  have h0 := Int.emod_nonneg x (show (2 : ℤ) ^ w ≠ 0 by positivity)
+  have h1 := Int.emod_lt_of_pos x (show (0 : ℤ) < 2 ^ w by positivity)
+  exact (Int.toNat_lt h0).2 (by exact_mod_cast h1)
+
+/-- The high 64 bits of an integer, unsigned, are below `2⁶⁴`. -/
+lemma high64_lt (x : ℤ) : high64 x < 2 ^ 64 := toUnsignedW_lt 64 (x / 2 ^ 64)
+
+/-- An arithmetic shift right of a `w`-bit value, by at most `w`, is a `w`-bit value. -/
+lemma sraBits_lt {w x s : ℕ} (hx : x < 2 ^ w) (hs : s ≤ w) : sraBits w x s < 2 ^ w := by
+  have h1 : x / 2 ^ s < 2 ^ (w - s) :=
+    Nat.div_lt_of_lt_mul (by rw [← pow_add, Nat.add_sub_cancel' hs]; exact hx)
+  have h2 : 2 ^ (w - s) ≤ 2 ^ w := Nat.pow_le_pow_right (by norm_num) (by omega)
+  unfold sraBits; split_ifs <;> omega
+
+/-- Of a `w`-bit value `x`, the bits below `t` moved up by `s`, with `t + s = w`, plus the bits
+above, moved down: a `w`-bit value. -/
+lemma rot_lt {x s t : ℕ} (hx : x < 2 ^ t * 2 ^ s) :
+    x % 2 ^ t * 2 ^ s + x / 2 ^ t < 2 ^ t * 2 ^ s := by
+  have h1 : x % 2 ^ t + 1 ≤ 2 ^ t := Nat.mod_lt _ (by positivity)
+  have h2 : x / 2 ^ t < 2 ^ s := Nat.div_lt_of_lt_mul hx
+  have h3 := Nat.mul_le_mul_right (2 ^ s) h1
+  rw [Nat.add_mul, one_mul] at h3
+  omega
+
+/-- A rotation left of a `w`-bit value is a `w`-bit value. -/
+lemma rolBits_lt {w x s : ℕ} (hx : x < 2 ^ w) (hs : s ≤ w) : rolBits w x s < 2 ^ w := by
+  have e : (2 : ℕ) ^ w = 2 ^ (w - s) * 2 ^ s := by rw [← pow_add, Nat.sub_add_cancel hs]
+  unfold rolBits
+  rw [e] at hx ⊢
+  rw [Nat.mul_mod_mul_right]
+  exact rot_lt hx
+
+/-- A rotation right of a `w`-bit value is a `w`-bit value. -/
+lemma rorBits_lt {w x s : ℕ} (hx : x < 2 ^ w) (hs : s ≤ w) : rorBits w x s < 2 ^ w := by
+  have e : (2 : ℕ) ^ w = 2 ^ s * 2 ^ (w - s) := by rw [← pow_add, Nat.add_sub_cancel' hs]
+  unfold rorBits
+  rw [e] at hx ⊢
+  rw [Nat.mul_mod_mul_right, Nat.add_comm]
+  exact rot_lt hx
+
+/-- Setting a clear bit `k < 64` of a 64-bit value gives a 64-bit value. -/
+lemma add_two_pow_lt {a k : ℕ} (ha : a < 2 ^ 64) (hk : k < 64) (hbit : a.testBit k = false) :
+    a + 2 ^ k < 2 ^ 64 := by
+  rw [Nat.testBit_eq_decide_div_mod_eq, decide_eq_false_iff_not] at hbit
+  have hb : a / 2 ^ k % 2 = 0 := by omega
+  -- the bits of `a` up to `k`: those below `k`, bit `k` clear
+  have hlow : a % 2 ^ (k + 1) < 2 ^ k := by
+    rw [Nat.mod_pow_succ, hb, mul_zero, add_zero]; exact Nat.mod_lt _ (by positivity)
+  have e64 : (2 : ℕ) ^ 64 = 2 ^ (63 - k) * 2 ^ (k + 1) := by rw [← pow_add]; congr 1; omega
+  have hsplit := Nat.div_add_mod a (2 ^ (k + 1))
+  have hm : a / 2 ^ (k + 1) < 2 ^ (63 - k) :=
+    Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm, ← e64]; exact ha)
+  have h3 := Nat.mul_le_mul_right (2 ^ (k + 1)) (show a / 2 ^ (k + 1) + 1 ≤ 2 ^ (63 - k) by omega)
+  rw [Nat.add_mul, one_mul, ← e64] at h3
+  have hk1 : 2 ^ (k + 1) = 2 * 2 ^ k := by rw [pow_succ, Nat.mul_comm]
+  rw [Nat.mul_comm] at hsplit
+  omega
+
+/-- The number of leading zeros among `w` bits is at most `w`. -/
+lemma leadingZeros_le (w x : ℕ) : leadingZeros w x ≤ w :=
+  (List.takeWhile_sublist _).length_le.trans (by simp)
+
+/-- The number of trailing zeros among `w` bits is at most `w`. -/
+lemma trailingZeros_le (w x : ℕ) : trailingZeros w x ≤ w :=
+  (List.takeWhile_sublist _).length_le.trans (by simp)
+
+/-- The number of set bits among `w` bits is at most `w`. -/
+lemma popCount_le (w x : ℕ) : popCount w x ≤ w :=
+  (List.filter_sublist).length_le.trans (by simp)
+
+/-- What a binary operation computes on `w`-bit values is a `w`-bit value. -/
+lemma aluResult_lt {w op a b : ℕ} (hw : 1 ≤ w) (ha : a < 2 ^ w) (hb : b < 2 ^ w) :
+    aluResult w op a b < 2 ^ w := by
+  have h2 : 2 ≤ 2 ^ w := by simpa using Nat.pow_le_pow_right (show 0 < 2 by norm_num) hw
+  have hm : 2 ^ w - 1 < 2 ^ w := by omega
+  have hpos : 0 < 2 ^ w := by positivity
+  have hbrev : brevBytes (w / 8) b < 2 ^ w := (brevBytes_lt _ _).trans_le (by
+    rw [show (256 : ℕ) = 2 ^ 8 by norm_num, ← pow_mul]
+    exact Nat.pow_le_pow_right (by norm_num) (Nat.mul_div_le w 8))
+  -- the results reduced modulo `2ʷ`, and the bitwise ones
+  have := Nat.mod_lt (a + b) hpos
+  have := Nat.mod_lt (a + 2 ^ w - b) hpos
+  have := Nat.mod_lt (a * 2 + b) hpos
+  have := Nat.mod_lt (a * 4 + b) hpos
+  have := Nat.mod_lt (a * 8 + b) hpos
+  have := Nat.and_lt_two_pow a hb
+  have := Nat.or_lt_two_pow ha hb
+  have := Nat.xor_lt_two_pow ha hb
+  have := Nat.and_lt_two_pow a (Nat.xor_lt_two_pow hb hm)
+  have := Nat.or_lt_two_pow ha (Nat.xor_lt_two_pow hb hm)
+  have := Nat.xor_lt_two_pow (Nat.xor_lt_two_pow ha hb) hm
+  unfold aluResult
+  repeat' with_reducible refine ite_lt_of (fun _ => ?_) (fun _ => ?_)
+  all_goals omega
+
+/-- What a 32-bit variant computes is a 64-bit value. -/
+lemma wResult_lt (op a b : ℕ) : wResult op a b < 2 ^ 64 := by
+  have h := aluResult_lt (w := 32) (op := op) (a := a % 2 ^ 32) (b := b % 2 ^ 32) (by norm_num)
+    (Nat.mod_lt _ (by norm_num)) (Nat.mod_lt _ (by norm_num))
+  unfold wResult
+  split_ifs
+  · omega
+  · exact sext32_lt h
+
+/-- What a division computes on a 64-bit dividend is a 64-bit value. -/
+lemma divResult_lt {op a : ℕ} (b : ℕ) (ha : a < 2 ^ 64) : divResult op a b < 2 ^ 64 := by
+  have ha32 : a % 2 ^ 32 < 2 ^ 32 := Nat.mod_lt _ (by norm_num)
+  -- the quotients and remainders, and their 32-bit variants sign-extended
+  have := Nat.div_le_self a b
+  have := Nat.mod_le a b
+  have := toUnsignedW_lt 64 ((toSigned64 a).tdiv (toSigned64 b))
+  have := toUnsignedW_lt 64 ((toSigned64 a).tmod (toSigned64 b))
+  have := sext32_lt ha32
+  have := sext32_lt (lt_of_le_of_lt (Nat.div_le_self _ (b % 2 ^ 32)) ha32)
+  have := sext32_lt (lt_of_le_of_lt (Nat.mod_le _ (b % 2 ^ 32)) ha32)
+  have := sext32_lt
+    (toUnsignedW_lt 32 ((toSignedW 32 (a % 2 ^ 32)).tdiv (toSignedW 32 (b % 2 ^ 32))))
+  have := sext32_lt
+    (toUnsignedW_lt 32 ((toSignedW 32 (a % 2 ^ 32)).tmod (toSignedW 32 (b % 2 ^ 32))))
+  unfold divResult
+  repeat' with_reducible refine ite_lt_of (fun _ => ?_) (fun _ => ?_)
+  all_goals omega
+
+/-- What a multiplication computes on 64-bit values is a 64-bit value. -/
+lemma mulResult_lt {op a b : ℕ} (ha : a < 2 ^ 64) (hb : b < 2 ^ 64) :
+    mulResult op a b < 2 ^ 64 := by
+  have := Nat.mod_lt (a * b) (show 0 < 2 ^ 64 by norm_num)
+  have := Nat.div_lt_of_lt_mul (Nat.mul_lt_mul'' ha hb)
+  have := high64_lt (toSigned64 a * b)
+  have := high64_lt (toSigned64 a * toSigned64 b)
+  have := sext32_lt (Nat.mod_lt (a * b) (show 0 < 2 ^ 32 by norm_num))
+  unfold mulResult
+  repeat' with_reducible refine ite_lt_of (fun _ => ?_) (fun _ => ?_)
+  all_goals omega
+
+/-- What a shift, sign extension or bit manipulation computes on a 64-bit `a` is a 64-bit value. -/
+lemma extResult_lt {op a : ℕ} (b : ℕ) (ha : a < 2 ^ 64) : extResult op a b < 2 ^ 64 := by
+  have ha32 : a % 2 ^ 32 < 2 ^ 32 := Nat.mod_lt _ (by norm_num)
+  have hs64 : b % 64 < 64 := Nat.mod_lt _ (by norm_num)
+  have hs32 : b % 32 < 32 := Nat.mod_lt _ (by norm_num)
+  have hset : a.testBit (b % 64) = false → a + 2 ^ (b % 64) < 2 ^ 64 := add_two_pow_lt ha hs64
+  -- the shifts
+  have := Nat.mod_lt (a * 2 ^ (b % 64)) (show 0 < 2 ^ 64 by norm_num)
+  have := Nat.div_le_self a (2 ^ (b % 64))
+  have := sraBits_lt ha hs64.le
+  have := sext32_lt (Nat.mod_lt (a % 2 ^ 32 * 2 ^ (b % 32)) (show 0 < 2 ^ 32 by norm_num))
+  have := sext32_lt (lt_of_le_of_lt (Nat.div_le_self _ (2 ^ (b % 32))) ha32)
+  have := sext32_lt (sraBits_lt ha32 hs32.le)
+  have := Nat.mod_lt (a % 2 ^ 32 * 2 ^ (b % 64)) (show 0 < 2 ^ 64 by norm_num)
+  -- the sign extensions and the packs
+  have := sextBits_lt (n := 8) (by norm_num) b
+  have := sextBits_lt (n := 16) (by norm_num) b
+  have := sextBits_lt (n := 32) (by norm_num) b
+  have := sextBits_lt (n := 32) (by norm_num) (a % 2 ^ 16 + b % 2 ^ 16 * 2 ^ 16)
+  -- the rotations
+  have := rolBits_lt ha hs64.le
+  have := rorBits_lt ha hs64.le
+  have := sext32_lt (rolBits_lt ha32 hs32.le)
+  have := sext32_lt (rorBits_lt ha32 hs32.le)
+  -- the bit manipulations
+  have := rev8_lt b
+  have := orcBytes_lt b
+  have := leadingZeros_le 64 b
+  have := leadingZeros_le 32 b
+  have := trailingZeros_le 64 b
+  have := trailingZeros_le 32 b
+  have := popCount_le 64 b
+  have := popCount_le 32 b
+  have := Nat.sub_le a (2 ^ (b % 64))
+  unfold extResult
+  repeat' with_reducible refine ite_lt_of (fun h => ?_) (fun h => ?_)
+  all_goals first
+    | omega
+    | exact hset (by simpa using h)
+
+/-- **What an operation computes on 64-bit values is a 64-bit value**, whatever the operation. -/
+theorem opResult_lt (op : ℕ) {a b : ℕ} (ha : a < 2 ^ 64) (hb : b < 2 ^ 64) :
+    opResult op a b < 2 ^ 64 := by
+  unfold opResult
+  split_ifs
+  · exact hb
+  · exact aluResult_lt (by norm_num) ha hb
+  · exact wResult_lt _ _ _
+  · exact divResult_lt _ ha
+  · exact extResult_lt _ ha
+  · exact mulResult_lt ha hb
 
 end Zisk

@@ -1,5 +1,5 @@
 import LeanRV64D
-import Zisk.ISA.MemoryMap
+import Zisk.ISA.Memory
 import Mathlib.Logic.Function.Basic
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 

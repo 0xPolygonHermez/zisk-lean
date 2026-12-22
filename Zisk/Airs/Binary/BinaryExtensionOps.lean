@@ -712,10 +712,6 @@ lemma popCount_bytes (x : ℕ) : ∀ n, popCount (8 * n) x = ∑ j ∈ range n, 
       ← popCount_mod 8 (x / 2 ^ (8 * n)), pow_mul]
     rfl
 
-/-- A population count over `n` bits is at most `n`. -/
-lemma popCount_le (n x : ℕ) : popCount n x ≤ n :=
-  (List.length_filter_le _ _).trans (by simp)
-
 set_option maxRecDepth 10000 in
 /-- The generator's count of set bits of a byte is its population count. -/
 lemma byteCpop_eq : ∀ a < 256, byteCpop a = popCount 8 a := by decide
@@ -1491,14 +1487,6 @@ lemma leadingZeros_congr {n x y : ℕ} (h : ∀ k < n, x.testBit k = y.testBit k
     leadingZeros n x = leadingZeros n y := by
   simp only [leadingZeros]
   rw [takeWhile_congr fun k hk => by rw [h k (by simpa using hk)]]
-
-/-- At most `n` trailing zeros among `n` bits. -/
-lemma trailingZeros_le (n x : ℕ) : trailingZeros n x ≤ n :=
-  (List.takeWhile_sublist _).length_le.trans (by simp)
-
-/-- At most `n` leading zeros among `n` bits. -/
-lemma leadingZeros_le (n x : ℕ) : leadingZeros n x ≤ n :=
-  (List.takeWhile_sublist _).length_le.trans (by simp)
 
 set_option maxRecDepth 10000 in
 /-- The generator's count of trailing zeros of a byte. -/

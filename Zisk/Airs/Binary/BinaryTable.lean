@@ -180,15 +180,6 @@ def rowOut (op pos a b cin r : ℕ) : ByteOut :=
 def rowFlags (op : ℕ) (o : ByteOut) : ℕ :=
   o.cout + 16 * o.resultIsA + 32 * usesFirstByte op + 64 * o.cIsSigned
 
-/-- The bits of a byte reversed make a byte. -/
-lemma revByte_lt (x : ℕ) : revByte x < 256 := by
-  unfold revByte
-  have : ∀ j ∈ Finset.range 8, x / 2 ^ j % 2 * 2 ^ (7 - j) ≤ 1 * 2 ^ (7 - j) := fun j _ =>
-    Nat.mul_le_mul_right _ (by omega)
-  calc ∑ j ∈ Finset.range 8, x / 2 ^ j % 2 * 2 ^ (7 - j)
-      ≤ ∑ j ∈ Finset.range 8, 1 * 2 ^ (7 - j) := Finset.sum_le_sum this
-    _ < 256 := by decide
-
 /-- The steps of the comparison chains give at most their input carry, or 1. -/
 lemma step_bounds {x y c : ℕ} :
     ltStep x y c ≤ max c 1 ∧ ltSignedStep x y c ≤ max c 1 ∧ neStep x y c ≤ 1 ∧ signBit x ≤ 1 := by

@@ -27,11 +27,10 @@ Everything builds up to one theorem:
 ```lean
 theorem riscv_run_of_translates [Fact (2 ^ 36 < p)] (P : RvProgram) (prog : Program)
     (htr : Translates P prog) (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (hN_max : N ≤ MAX_STEPS)
-    (hpM : M * 2 ^ 39 + 2 ^ 40 < p) (hprog : prog.Valid p) (publics : ℕ → ZMod p)
+    (hpM : M * 2 ^ 39 + 2 ^ 40 < p) (hprog : prog.Valid) (publics : ℕ → ZMod p)
     (w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p))
     (accepts :
-      (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment)
-    (hregions : ∀ input free, InRegionsUntil (p := p) prog input free MAX_STEPS) :
+      (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment) :
     ∃ input : ℕ → ℕ, (∀ a, input a < 256) ∧
       ∃ (free : ℕ → BitVec 64) (pick : (n : ℕ) → 0 < n → Fin n) (s0 : RvState) (n : ℕ),
         IsStart (BitVec.ofNat 64 P.entry) RA0 (P.mem0 input) s0 ∧
@@ -65,7 +64,7 @@ The [`docs/`](docs) directory contains several resources, each serving a differe
 
 - [The website](#the-website): A browsable reference for exploring the proof, with explanatory prose alongside the Lean statements and one-click navigation to every declaration.
 - [The reading guide](docs/READING.md): A guided tour through the codebase for readers who want to understand the entire verification, starting with the specification and moving on to the proofs.
-- [The presentation](docs/presentation): A self-contained talk covering the complete verification, aimed at an audience familiar with zkVMs but not necessarily with Lean.
+- [The presentations](docs/presentations): Two self-contained talks, aimed at an audience familiar with zkVMs but not necessarily with Lean: one on the verification of ZisK's machine, one on how it extends to the RISC-V programs users write.
 
 ### The Website
 
@@ -89,14 +88,14 @@ python3 docs/site/serve.py     # Then open http://localhost:8000
 **RISC-V execution: core correspondence proved, integration gaps remain.**
 
 - **Proved:** `riscv_run`, from the bytes of an ELF file to its execution on sail-riscv's model. `Zisk/RiscV/` covers RV64IM, including `fence`, `ecall` and `ebreak`, as well as the bit-manipulation extensions enabled in ZisK's default build (Zba, Zbb, Zbs and Zbkb). Its decoder agrees with ZisK's transpiler instruction by instruction, and `elf2rom` reads and validates ELF files consistently with ZisK.
-- **Remaining:** the hypothesis that ZisK's memory accesses stay within their designated regions, which remains to be proved from the memory AIRs; ZisK's ROM optimizer, which runs after the ROM currently covered by the proof; programs that call ZisK's library (zkvmcalls, including precompiles and free-input calls); load-reserved/store-conditional reservations; and execute-only code segments. ZisK prefers execute-only code, whereas the current proof requires code to be readable.
+- **Remaining:** ZisK's ROM optimizer, which runs after the ROM currently covered by the proof; programs that call ZisK's library (zkvmcalls, including precompiles and free-input calls); load-reserved/store-conditional reservations; and execute-only code segments. ZisK prefers execute-only code, whereas the current proof requires code to be readable.
 
   [`Zisk/RiscV/README.md`](Zisk/RiscV/README.md) documents every known difference between ZisK and RISC-V, together with how the theorem handles each one.
 
 **ZisK's arithmetization: proved for a simplified ZisK.**
 
 - **Proved:** `ziskSystem_run` for a simplified Main (one instruction per row), the program ROM, the Binary, BinaryAdd, BinaryExtension and Arith operations and their tables, and memory through Mem (RAM), InputData (program inputs), RomData (read-only program data, tied to the program by the ROM's data rows, with read-write data stored in RAM), MemAlign and MemAlignByte and their tables. Continuations are also covered for Main, Mem, InputData and RomData.
-- **Remaining:** Main's lanes, the proof values `enable_input_data` and `enable_rom_data`, and the precompiles' AIRs. The precompile AIRs are currently transcribed manually from their PIL definitions; a PIL frontend is not yet available.
+- **Remaining:** Main's lanes, the proof values `enable_input_data` and `enable_rom_data`, and the precompiles' AIRs. The AIRs are currently transcribed manually from their PIL definitions; a PIL frontend is not yet available.
 
 **The cryptographic proof system: not yet modelled.**
 

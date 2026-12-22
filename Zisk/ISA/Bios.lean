@@ -1,26 +1,41 @@
-import Zisk.ISA.Builder
+import Zisk.ISA.InstrBuilder
 import Zisk.ISA.Machine
 
 /-!
 # The BIOS
 
-The instructions ZisK puts around every program, the same for all of them but for the program's
-entry: they start it, end it, and handle its system calls.
+The instructions ZisK puts around every program.
 
 ```
-BOOT_ADDR           jump over the end instruction
-END_PC_ADDR         end: the run stays here
-ENTRY_EXIT_JMP_ADDR marchid := ARCH_ID_ZISK; mtvec := ECALL_HANDLER_ADDR
-                    a0 := INPUT_ADDR; a1 := OUTPUT_ADDR
-                    call the entry, ra := BIOS_RETURN_ADDR
-BIOS_RETURN_ADDR    publish the 32 words from OUTPUT_ADDR, one per output
-                    jump to END_PC_ADDR
-ECALL_HANDLER_ADDR  a7 = 93, the exit system call? if not, return to ra
-                    a0 = 0? publish and end, as on return; if not, halt with a0
+BOOT_ADDR                  goto ENTRY_EXIT_JMP_ADDR                 skip the end instruction
+END_PC_ADDR                c := 0; goto END_PC_ADDR                 the end: the run stays here
+ENTRY_EXIT_JMP_ADDR        mem[ARCH_ID_CSR_ADDR] := ARCH_ID_ZISK    ZisK's architecture ID
+                    + 4    mem[MTVEC_ADDR] := ECALL_HANDLER_ADDR    where traps go
+                    + 8    r10 := INPUT_ADDR                        the program's input
+                    + 12   r11 := OUTPUT_ADDR                       and its output
+                    + 16   r1 := BIOS_RETURN_ADDR; goto entry       call the program
+BIOS_RETURN_ADDR           r11 := 32                                the number of outputs
+                    + 4    r12 := 0                                 the next output's index
+                    + 8    r13 := OUTPUT_ADDR                       and its address
+                    + 12   if r12 = r11 goto + 32                   all published: end
+                    + 16   c := mem[r13]
+                    + 20   publish c as output r12
+                    + 24   r13 := r13 + 8
+                    + 28   r12 := r12 + 1; goto + 12                the next output
+                    + 32   c := END_PC_ADDR; goto END_PC_ADDR       end the run
+ECALL_HANDLER_ADDR         if r17 = CAUSE_EXIT goto + 8             the exit system call?
+                    + 4    goto r1                                  no: return after the ecall
+                    + 8    if r10 = 0 goto BIOS_RETURN_ADDR         exit with code 0: publish, end
+                    + 12   halt                                     exit with another code: fail
 ```
 
-The program returns to `BIOS_RETURN_ADDR`, or exits with code 0, to publish its output and end; it
-exits with another code to halt, which no proof shows. A system call other than exit does nothing.
+The program is called with its input and output addresses in `r10` and `r11`, and `r1` set to
+`BIOS_RETURN_ADDR`: when it returns, the BIOS publishes the 32 words from `OUTPUT_ADDR` as the
+public outputs and jumps to `END_PC_ADDR`, where the run stays, with `c = 0` as a run must end. A
+transpiled `ecall` stores the address after it in `r1` and jumps to the handler, which reads the
+system call's number in `r17` and its code in `r10`. The exit system call with code 0 ends the run
+as a return does; with another code, it halts, which no proof shows. Any other system call does
+nothing and returns.
 -/
 
 namespace Zisk
@@ -28,45 +43,64 @@ namespace Zisk
 /-- ZisK's architecture ID. -/
 def ARCH_ID_ZISK : ℕ := 0xFFFEEEE
 
-/-- The exit system call's number, in `a7`. -/
+/-- The exit system call's number, in `r17`. -/
 def CAUSE_EXIT : ℕ := 93
+
+/-- Where the BIOS's entry/exit block starts. -/
+def ENTRY_EXIT_JMP_ADDR : ℕ := BOOT_ADDR + 4 * 2
 
 /-- Where the program returns to. -/
 def BIOS_RETURN_ADDR : ℕ := ENTRY_EXIT_JMP_ADDR + 4 * 5
 
+/-- Where `ecall` jumps. -/
+def ECALL_HANDLER_ADDR : ℕ := BIOS_RETURN_ADDR + 4 * 9
+
 /-- The BIOS's instructions at their addresses, for a program starting at `entry`. -/
 def bios (entry : ℕ) : List (ℕ × Instr) :=
-  [ -- jump over the end instruction
-    (BOOT_ADDR, mk OP_COPYB (.imm 0) (.imm 0) .none 8 8),
-    -- the end: the run stays here
-    (END_PC_ADDR, mk OP_COPYB (.imm 0) (.imm 0) .none 0 0),
-    -- the start: `marchid`, `mtvec`, the input in `a0` and the output in `a1`
-    (ENTRY_EXIT_JMP_ADDR, mk OP_COPYB (.imm 0) (.imm ARCH_ID_ZISK) (.mem ARCH_ID_CSR_ADDR) 4 4),
+  [ -- skip the end instruction
+    (BOOT_ADDR, instr OP_COPYB (.imm 0) (.imm 0) .none 8 8),
+    -- the end: `c := 0`, and the run stays here
+    (END_PC_ADDR, instr OP_COPYB (.imm 0) (.imm 0) .none 0 0),
+    -- `mem[ARCH_ID_CSR_ADDR] := ARCH_ID_ZISK`
+    (ENTRY_EXIT_JMP_ADDR, instr OP_COPYB (.imm 0) (.imm ARCH_ID_ZISK) (.mem ARCH_ID_CSR_ADDR) 4 4),
+    -- `mem[MTVEC_ADDR] := ECALL_HANDLER_ADDR`
     (ENTRY_EXIT_JMP_ADDR + 4,
-      mk OP_COPYB (.imm 0) (.imm ECALL_HANDLER_ADDR) (.mem MTVEC_ADDR) 4 4),
-    (ENTRY_EXIT_JMP_ADDR + 8, mk OP_COPYB (.imm 0) (.imm INPUT_ADDR) (.reg 10) 0 4),
-    (ENTRY_EXIT_JMP_ADDR + 12, mk OP_COPYB (.imm 0) (.imm OUTPUT_ADDR) (.reg 11) 0 4),
-    -- the call of the entry, returning to `BIOS_RETURN_ADDR`
+      instr OP_COPYB (.imm 0) (.imm ECALL_HANDLER_ADDR) (.mem MTVEC_ADDR) 4 4),
+    -- `r10 := INPUT_ADDR`
+    (ENTRY_EXIT_JMP_ADDR + 8, instr OP_COPYB (.imm 0) (.imm INPUT_ADDR) (.reg 10) 0 4),
+    -- `r11 := OUTPUT_ADDR`
+    (ENTRY_EXIT_JMP_ADDR + 12, instr OP_COPYB (.imm 0) (.imm OUTPUT_ADDR) (.reg 11) 0 4),
+    -- call the program: `r1 := BIOS_RETURN_ADDR`, the address after this one, and jump to `entry`
     (ENTRY_EXIT_JMP_ADDR + 16,
-      mk OP_COPYB (.imm 0) (.imm entry) (.reg 1) 0 4 (setPc := true) (storePc := true)),
-    -- the output: `r12` counts the words up to `r11 = 32`, `r13` points at the next one
-    (BIOS_RETURN_ADDR, mk OP_COPYB (.imm 0) (.imm NUM_PUBLIC_OUTPUTS) (.reg 11) 0 4 (width := 4)),
-    (BIOS_RETURN_ADDR + 4, mk OP_COPYB (.imm 0) (.imm 0) (.reg 12) 0 4),
-    (BIOS_RETURN_ADDR + 8, mk OP_COPYB (.imm 0) (.imm OUTPUT_ADDR) (.reg 13) 0 4),
-    (BIOS_RETURN_ADDR + 12, mk OP_EQ (.reg 11) (.reg 12) .none 20 4),
-    (BIOS_RETURN_ADDR + 16, mk OP_COPYB (.reg 13) (.ind 0) .none 0 4 (width := 8)),
-    (BIOS_RETURN_ADDR + 20, mk OP_PUBOUT (.reg 12) .lastC .none 0 4),
-    (BIOS_RETURN_ADDR + 24, mk OP_ADD (.reg 13) (.imm 8) (.reg 13) 0 4),
-    (BIOS_RETURN_ADDR + 28, mk OP_ADD (.reg 12) (.imm 1) (.reg 12) 4 (-16)),
-    -- the jump to the end
-    (BIOS_RETURN_ADDR + 32, mk OP_COPYB (.imm 0) (.imm END_PC_ADDR) .none 0 0 (setPc := true)),
-    -- the ecall handler: the exit system call, or a return to `ra`
-    (ECALL_HANDLER_ADDR, mk OP_EQ (.reg 17) (.imm CAUSE_EXIT) .none 8 4),
-    (ECALL_HANDLER_ADDR + 4, mk OP_COPYB (.imm 0) (.reg 1) .none 0 4 (setPc := true)),
-    -- exit: with code 0, the output; with another, a halt
+      instr OP_COPYB (.imm 0) (.imm entry) (.reg 1) 0 4 (setPc := true) (storePc := true)),
+    -- `r11 := 32`, the number of outputs
+    (BIOS_RETURN_ADDR,
+      instr OP_COPYB (.imm 0) (.imm NUM_PUBLIC_OUTPUTS) (.reg 11) 0 4 (width := 4)),
+    -- `r12 := 0`, the next output's index
+    (BIOS_RETURN_ADDR + 4, instr OP_COPYB (.imm 0) (.imm 0) (.reg 12) 0 4),
+    -- `r13 := OUTPUT_ADDR`, the next output's address
+    (BIOS_RETURN_ADDR + 8, instr OP_COPYB (.imm 0) (.imm OUTPUT_ADDR) (.reg 13) 0 4),
+    -- all published, `r12 = r11`: jump to the end, 20 bytes on
+    (BIOS_RETURN_ADDR + 12, instr OP_EQ (.reg 11) (.reg 12) .none 20 4),
+    -- `c := mem[r13]`
+    (BIOS_RETURN_ADDR + 16, instr OP_COPYB (.reg 13) (.ind 0) .none 0 4 (width := 8)),
+    -- publish `c` as output `r12`
+    (BIOS_RETURN_ADDR + 20, instr OP_PUBOUT (.reg 12) .lastC .none 0 4),
+    -- `r13 := r13 + 8`
+    (BIOS_RETURN_ADDR + 24, instr OP_ADD (.reg 13) (.imm 8) (.reg 13) 0 4),
+    -- `r12 := r12 + 1`, and back to the test, 16 bytes before
+    (BIOS_RETURN_ADDR + 28, instr OP_ADD (.reg 12) (.imm 1) (.reg 12) 4 (-16)),
+    -- end the run: jump to `END_PC_ADDR`
+    (BIOS_RETURN_ADDR + 32, instr OP_COPYB (.imm 0) (.imm END_PC_ADDR) .none 0 0 (setPc := true)),
+    -- the handler: the exit system call, `r17 = CAUSE_EXIT`, is 8 bytes on
+    (ECALL_HANDLER_ADDR, instr OP_EQ (.reg 17) (.imm CAUSE_EXIT) .none 8 4),
+    -- any other: return to `r1`, after the `ecall`
+    (ECALL_HANDLER_ADDR + 4, instr OP_COPYB (.imm 0) (.reg 1) .none 0 4 (setPc := true)),
+    -- exit with code 0, `r10 = 0`: publish the output and end, as on a return
     (ECALL_HANDLER_ADDR + 8,
-      mk OP_EQ (.reg 10) (.imm 0) .none ((BIOS_RETURN_ADDR : ℤ) - (ECALL_HANDLER_ADDR + 8)) 4),
-    (ECALL_HANDLER_ADDR + 12, mk OP_HALT (.reg 10) (.imm 0) .none 0 0)]
+      instr OP_EQ (.reg 10) (.imm 0) .none ((BIOS_RETURN_ADDR : ℤ) - (ECALL_HANDLER_ADDR + 8)) 4),
+    -- exit with another code: halt, with the code
+    (ECALL_HANDLER_ADDR + 12, instr OP_HALT (.reg 10) (.imm 0) .none 0 0)]
 
 /-- The handler starts where the output's jump to the end leaves off. -/
 lemma ecall_handler_after_return : ECALL_HANDLER_ADDR = BIOS_RETURN_ADDR + 36 := rfl
@@ -80,9 +114,11 @@ theorem bios_valid {entry : ℕ} (h : entry < 2 ^ 64) : ∀ e ∈ bios entry, e.
   rcases he with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl <;> dsimp only <;>
   first
-    | exact mk_valid (hops _ (by simp)) (by decide) (by decide) (by decide) (by simp)
+    | exact instr_valid (hops _ (by simp)) (by decide) (by decide) (by decide) (by simp) (by decide)
+        (by decide)
     -- the call of the entry
-    | exact mk_valid (hops _ (by simp)) (by decide) h (by decide) (by simp)
+    | exact instr_valid (hops _ (by simp)) (by decide) h (by decide) (by simp) (by decide)
+        (by decide)
 
 /-! ## The Operations the BIOS Runs -/
 
@@ -130,29 +166,30 @@ system call (`bios_exit_zero`, `bios_exit_halt`) and returns from any other (`bi
 
 section Run
 
-variable {p : ℕ} [Fact p.Prime] {prog : Program} {entry : ℕ} {input : ℕ → ℕ}
+variable {prog : Program} {entry : ℕ} {input : ℕ → ℕ}
   {free : ℕ → ℕ × ℕ}
 
 /-- `prog` holds the BIOS of a program at `entry`. -/
-def Program.HasBios (prog : Program) (p entry : ℕ) : Prop :=
-  ∀ e ∈ bios entry, prog.at (e.1 : ZMod p) = e.2
+def Program.HasBios (prog : Program) (entry : ℕ) : Prop :=
+  ∀ e ∈ bios entry, prog.at (e.1 : ℤ) = e.2
 
 /-- The instruction at the address of the BIOS's `k`-th. -/
-lemma Program.HasBios.at {prog : Program} {entry : ℕ} (hb : prog.HasBios p entry) (k : ℕ)
+lemma Program.HasBios.at {prog : Program} {entry : ℕ} (hb : prog.HasBios entry) (k : ℕ)
     (hk : k < (bios entry).length) :
-    prog.at (((bios entry)[k]'hk).1 : ZMod p) = ((bios entry)[k]'hk).2 :=
+    prog.at (((bios entry)[k]'hk).1 : ℤ) = ((bios entry)[k]'hk).2 :=
   hb _ (List.getElem_mem hk)
 
 /-- One step of the BIOS: unfold the instruction and what it computes. -/
-local macro "bios_step" : tactic => `(tactic| simp [mk, nextPc, Instr.srcA, Instr.srcB, Instr.result,
-  Instr.flag, Instr.storeValue, Instr.store, Instr.storeRegs, bios_ops, opResult_eq, opFlag_eq,
+local macro "bios_step" : tactic => `(tactic| simp [instr, nextPc, Instr.srcA, Instr.srcB,
+  Instr.result, Instr.flag, Instr.storeValue, Instr.store, Instr.storeRegs, bios_ops, opResult_eq, opFlag_eq,
   opResult_add, opFlag_add, opResult_pubout, opFlag_pubout])
 
-/-- **The start.** Six steps from the boot, the run is at the program's entry, below `2³²`, with
-`c` the entry, `ra` the BIOS's return address, `a0` and `a1` the input's and the output's
-addresses, the other registers 0, and the boot memory with `marchid` and `mtvec` written. -/
-theorem bios_start (hb : prog.HasBios p entry) (hp : 2 ^ 36 < p) (he : entry < 2 ^ 32) :
-    State.run prog input free 6 = ⟨(entry : ZMod p), entry,
+/-- **The start.** Six steps from the boot, the run is at the program's entry, with `c` the
+entry, `r1` the BIOS's return address, `r10` and `r11` the input's and the output's
+addresses, the other registers 0, and the boot memory with the words at `ARCH_ID_CSR_ADDR` and
+`MTVEC_ADDR` written. -/
+theorem bios_start (hb : prog.HasBios entry) :
+    State.run prog input free 6 = ⟨(entry : ℤ), entry,
       store8 (store8 (bootMem prog input) ARCH_ID_CSR_ADDR ARCH_ID_ZISK) MTVEC_ADDR
         ECALL_HANDLER_ADDR,
       Function.update (Function.update (Function.update (fun _ => 0) 10 INPUT_ADDR) 11 OUTPUT_ADDR)
@@ -165,52 +202,45 @@ theorem bios_start (hb : prog.HasBios p entry) (hp : 2 ^ 36 < p) (he : entry < 2
   have a5 := hb.at 6 (by simp [bios])
   simp [bios, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR] at a0 a1 a2 a3 a4 a5
   -- the jump over the end instruction
-  have r1 : State.run prog input free 1 = ⟨(4104 : ZMod p), 0, bootMem prog input, fun _ => 0⟩ := by
+  have r1 : State.run prog input free 1 = ⟨(4104 : ℤ), 0, bootMem prog input, fun _ => 0⟩ := by
     simp only [State.run, State.step, State.boot, BOOT_ADDR, Nat.cast_ofNat, a0]
     bios_step
-    norm_num
-  -- `marchid` and `mtvec`
+  -- the words at `ARCH_ID_CSR_ADDR` and `MTVEC_ADDR`
   have r2 : State.run prog input free 2 =
-      ⟨(4108 : ZMod p), ARCH_ID_ZISK, store8 (bootMem prog input) ARCH_ID_CSR_ADDR ARCH_ID_ZISK,
+      ⟨(4108 : ℤ), ARCH_ID_ZISK, store8 (bootMem prog input) ARCH_ID_CSR_ADDR ARCH_ID_ZISK,
         fun _ => 0⟩ := by
     rw [State.run, r1]
     simp only [State.step, a1]
     bios_step
-    norm_num
   have r3 : State.run prog input free 3 =
-      ⟨(4112 : ZMod p), ECALL_HANDLER_ADDR,
+      ⟨(4112 : ℤ), ECALL_HANDLER_ADDR,
         store8 (store8 (bootMem prog input) ARCH_ID_CSR_ADDR ARCH_ID_ZISK) MTVEC_ADDR
           ECALL_HANDLER_ADDR, fun _ => 0⟩ := by
     rw [State.run, r2]
     simp only [State.step, a2]
     bios_step
-    norm_num
-  -- `a0` and `a1`
+  -- `r10` and `r11`
   have r4 : State.run prog input free 4 =
-      ⟨(4116 : ZMod p), INPUT_ADDR,
+      ⟨(4116 : ℤ), INPUT_ADDR,
         store8 (store8 (bootMem prog input) ARCH_ID_CSR_ADDR ARCH_ID_ZISK) MTVEC_ADDR
           ECALL_HANDLER_ADDR, Function.update (fun _ => 0) 10 INPUT_ADDR⟩ := by
     rw [State.run, r3]
     simp only [State.step, a3]
     bios_step
-    norm_num
   have r5 : State.run prog input free 5 =
-      ⟨(4120 : ZMod p), OUTPUT_ADDR,
+      ⟨(4120 : ℤ), OUTPUT_ADDR,
         store8 (store8 (bootMem prog input) ARCH_ID_CSR_ADDR ARCH_ID_ZISK) MTVEC_ADDR
           ECALL_HANDLER_ADDR,
         Function.update (Function.update (fun _ => 0) 10 INPUT_ADDR) 11 OUTPUT_ADDR⟩ := by
     rw [State.run, r4]
     simp only [State.step, a4]
     bios_step
-    norm_num
   -- the call of the entry
-  have v : (4120 : ZMod p).val = 4120 := by
-    rw [show (4120 : ZMod p) = ((4120 : ℕ) : ZMod p) by norm_cast, ZMod.val_natCast_of_lt (by omega)]
+  have v : (4120 : ℤ).toNat = 4120 := rfl
   rw [State.run, r5]
   simp only [State.step, a5, v]
   bios_step
-  simp [Nat.mod_eq_of_lt (show entry < 4294967296 by simpa using he), BIOS_RETURN_ADDR,
-    ENTRY_EXIT_JMP_ADDR, BOOT_ADDR]
+  simp [BIOS_RETURN_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR]
 
 /-- The free input, at the input's first word, is far from the output. -/
 lemma output_away_from_free (M : ℕ → ℕ) (v i : ℕ) :
@@ -222,18 +252,18 @@ lemma output_away_from_free (M : ℕ → ℕ) (v i : ℕ) :
 32 to reach, `r12 = i` and `r13` the address of word `i`: three steps on, it publishes word `i`, the
 8 bytes at `OUTPUT_ADDR + 8 i`, as output `i`; five steps on, it is back at the comparison with
 `i + 1`. Memory is unchanged. -/
-lemma bios_output_turn (hb : prog.HasBios p entry) {n i : ℕ} (hi : i < 32) {M : ℕ → ℕ}
-    (hpc : (State.run (p := p) prog input free n).pc = ((BIOS_RETURN_ADDR + 12 : ℕ) : ZMod p))
-    (hmem : (State.run (p := p) prog input free n).mem = M)
-    (h11 : (State.run (p := p) prog input free n).regs 11 = 32)
-    (h12 : (State.run (p := p) prog input free n).regs 12 = i)
-    (h13 : (State.run (p := p) prog input free n).regs 13 = OUTPUT_ADDR + 8 * i) :
-    (State.run (p := p) prog input free (n + 5)).pc = ((BIOS_RETURN_ADDR + 12 : ℕ) : ZMod p) ∧
-      (State.run (p := p) prog input free (n + 5)).mem = M ∧
-      (State.run (p := p) prog input free (n + 5)).regs 11 = 32 ∧
-      (State.run (p := p) prog input free (n + 5)).regs 12 = i + 1 ∧
-      (State.run (p := p) prog input free (n + 5)).regs 13 = OUTPUT_ADDR + 8 * (i + 1) ∧
-      WritesOutput (p := p) prog input free (n + 2) i (load8 M (OUTPUT_ADDR + 8 * i)) := by
+lemma bios_output_turn (hb : prog.HasBios entry) {n i : ℕ} (hi : i < 32) {M : ℕ → ℕ}
+    (hpc : (State.run prog input free n).pc = ((BIOS_RETURN_ADDR + 12 : ℕ) : ℤ))
+    (hmem : (State.run prog input free n).mem = M)
+    (h11 : (State.run prog input free n).regs 11 = 32)
+    (h12 : (State.run prog input free n).regs 12 = i)
+    (h13 : (State.run prog input free n).regs 13 = OUTPUT_ADDR + 8 * i) :
+    (State.run prog input free (n + 5)).pc = ((BIOS_RETURN_ADDR + 12 : ℕ) : ℤ) ∧
+      (State.run prog input free (n + 5)).mem = M ∧
+      (State.run prog input free (n + 5)).regs 11 = 32 ∧
+      (State.run prog input free (n + 5)).regs 12 = i + 1 ∧
+      (State.run prog input free (n + 5)).regs 13 = OUTPUT_ADDR + 8 * (i + 1) ∧
+      WritesOutput prog input free (n + 2) i (load8 M (OUTPUT_ADDR + 8 * i)) := by
   have a10 := hb.at 10 (by simp [bios])
   have a11 := hb.at 11 (by simp [bios])
   have a12 := hb.at 12 (by simp [bios])
@@ -245,44 +275,40 @@ lemma bios_output_turn (hb : prog.HasBios p entry) {n i : ℕ} (hi : i < 32) {M 
   generalize hR : (State.run prog input free n).regs = R at h11 h12 h13
   have hx : ((OUTPUT_ADDR : ℤ) + 8 * (i : ℤ)).toNat = OUTPUT_ADDR + 8 * i := by omega
   -- the comparison: `i ≠ 32`, on
-  have e1 : State.run prog input free (n + 1) = ⟨(4140 : ZMod p), 0, M, R⟩ := by
+  have e1 : State.run prog input free (n + 1) = ⟨(4140 : ℤ), 0, M, R⟩ := by
     rw [State.run]
     simp only [State.step, hpc, a10]
     bios_step
     simp [h11, h12, hmem, hR, show (32 : ℕ) ≠ i by omega]
-    norm_num
   -- the load of word `i`
   have e2 : State.run prog input free (n + 2) =
-      ⟨(4144 : ZMod p), load8 M (OUTPUT_ADDR + 8 * i), M, R⟩ := by
+      ⟨(4144 : ℤ), load8 M (OUTPUT_ADDR + 8 * i), M, R⟩ := by
     rw [State.run, e1]
     simp only [State.step, a11]
     bios_step
     simp [h13, indAddr, hx, output_away_from_free]
-    norm_num
   -- its publication as output `i`
   have e3 : State.run prog input free (n + 3) =
-      ⟨(4148 : ZMod p), load8 M (OUTPUT_ADDR + 8 * i), M, R⟩ := by
+      ⟨(4148 : ℤ), load8 M (OUTPUT_ADDR + 8 * i), M, R⟩ := by
     rw [State.run, e2]
     simp only [State.step, a12]
     bios_step
-    norm_num
   -- the next word's address, and the count
   have e4 : State.run prog input free (n + 4) =
-      ⟨(4152 : ZMod p), OUTPUT_ADDR + 8 * (i + 1), M,
+      ⟨(4152 : ℤ), OUTPUT_ADDR + 8 * (i + 1), M,
         Function.update R 13 (OUTPUT_ADDR + 8 * (i + 1))⟩ := by
     rw [State.run, e3]
     simp only [State.step, a13]
     bios_step
-    refine ⟨by norm_num, ?_, ?_⟩ <;>
-    · rw [h13, Nat.mod_eq_of_lt (by simp [OUTPUT_ADDR, SYS_ADDR, SYS_SIZE, RAM_ADDR, STACK_SIZE]; omega)]
-      ring_nf
+    rw [h13, Nat.mod_eq_of_lt (by simp [OUTPUT_ADDR, SYS_ADDR, SYS_SIZE, RAM_ADDR, STACK_SIZE]; omega)]
+    ring_nf
+    trivial
   have e5 : State.run prog input free (n + 5) =
-      ⟨(4136 : ZMod p), i + 1, M,
+      ⟨(4136 : ℤ), i + 1, M,
         Function.update (Function.update R 13 (OUTPUT_ADDR + 8 * (i + 1))) 12 (i + 1)⟩ := by
     rw [State.run, e4]
     simp only [State.step, a14]
     bios_step
-    refine ⟨by norm_num, ?_⟩
     simp [h12, Nat.mod_eq_of_lt (show i + 1 < 18446744073709551616 by omega)]
   refine ⟨by rw [e5], by rw [e5], by simp [e5, h11], by simp [e5], by simp [e5],
     ⟨_, e2, ?_⟩⟩
@@ -293,11 +319,11 @@ lemma bios_output_turn (hb : prog.HasBios p entry) {n i : ℕ} (hi : i < 32) {M 
 /-- **The output.** From the BIOS's return address, the run publishes the 32 words from
 `OUTPUT_ADDR` of its memory there, word `i` as output `i`, and reaches `END_PC_ADDR` 165 steps
 later. -/
-theorem bios_output (hb : prog.HasBios p entry) {t : ℕ}
-    (ht : (State.run (p := p) prog input free t).pc = (BIOS_RETURN_ADDR : ZMod p)) :
-    (State.run (p := p) prog input free (t + 165)).pc = (END_PC_ADDR : ZMod p) ∧
-      ∀ i < NUM_PUBLIC_OUTPUTS, WritesOutput (p := p) prog input free (t + 5 + 5 * i) i
-        (load8 (State.run (p := p) prog input free t).mem (OUTPUT_ADDR + 8 * i)) := by
+theorem bios_output (hb : prog.HasBios entry) {t : ℕ}
+    (ht : (State.run prog input free t).pc = (BIOS_RETURN_ADDR : ℤ)) :
+    (State.run prog input free (t + 165)).pc = (END_PC_ADDR : ℤ) ∧
+      ∀ i < NUM_PUBLIC_OUTPUTS, WritesOutput prog input free (t + 5 + 5 * i) i
+        (load8 (State.run prog input free t).mem (OUTPUT_ADDR + 8 * i)) := by
   have a7 := hb.at 7 (by simp [bios])
   have a8 := hb.at 8 (by simp [bios])
   have a9 := hb.at 9 (by simp [bios])
@@ -306,36 +332,33 @@ theorem bios_output (hb : prog.HasBios p entry) {t : ℕ}
   simp [bios, BIOS_RETURN_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR] at a7 a8 a9 a10 a15
   simp only [BIOS_RETURN_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR, Nat.reduceMul, Nat.reduceAdd,
     Nat.cast_ofNat] at ht
-  generalize hM : (State.run (p := p) prog input free t).mem = M
-  generalize hR : (State.run (p := p) prog input free t).regs = R
+  generalize hM : (State.run prog input free t).mem = M
+  generalize hR : (State.run prog input free t).regs = R
   -- the loop's start: 32 words to publish, from word 0, at `OUTPUT_ADDR`
-  have s3 : State.run (p := p) prog input free (t + 3) = ⟨(4136 : ZMod p), OUTPUT_ADDR, M,
+  have s3 : State.run prog input free (t + 3) = ⟨(4136 : ℤ), OUTPUT_ADDR, M,
       Function.update (Function.update (Function.update R 11 32) 12 0) 13 OUTPUT_ADDR⟩ := by
-    have s1 : State.run (p := p) prog input free (t + 1) =
-        ⟨(4128 : ZMod p), 32, M, Function.update R 11 32⟩ := by
+    have s1 : State.run prog input free (t + 1) =
+        ⟨(4128 : ℤ), 32, M, Function.update R 11 32⟩ := by
       rw [State.run]
       simp only [State.step, ht, a7]
       bios_step
       simp [hM, hR, NUM_PUBLIC_OUTPUTS]
-      norm_num
-    have s2 : State.run (p := p) prog input free (t + 2) =
-        ⟨(4132 : ZMod p), 0, M, Function.update (Function.update R 11 32) 12 0⟩ := by
+    have s2 : State.run prog input free (t + 2) =
+        ⟨(4132 : ℤ), 0, M, Function.update (Function.update R 11 32) 12 0⟩ := by
       rw [State.run, s1]
       simp only [State.step, a8]
       bios_step
-      norm_num
     rw [State.run, s2]
     simp only [State.step, a9]
     bios_step
-    norm_num
   -- the turns: after `i` of them, words `0` to `i - 1` are published
   have loop : ∀ i ≤ 32,
-      (State.run (p := p) prog input free (t + 3 + 5 * i)).pc = ((BIOS_RETURN_ADDR + 12 : ℕ) : ZMod p) ∧
-      (State.run (p := p) prog input free (t + 3 + 5 * i)).mem = M ∧
-      (State.run (p := p) prog input free (t + 3 + 5 * i)).regs 11 = 32 ∧
-      (State.run (p := p) prog input free (t + 3 + 5 * i)).regs 12 = i ∧
-      (State.run (p := p) prog input free (t + 3 + 5 * i)).regs 13 = OUTPUT_ADDR + 8 * i ∧
-      ∀ j < i, WritesOutput (p := p) prog input free (t + 5 + 5 * j) j
+      (State.run prog input free (t + 3 + 5 * i)).pc = ((BIOS_RETURN_ADDR + 12 : ℕ) : ℤ) ∧
+      (State.run prog input free (t + 3 + 5 * i)).mem = M ∧
+      (State.run prog input free (t + 3 + 5 * i)).regs 11 = 32 ∧
+      (State.run prog input free (t + 3 + 5 * i)).regs 12 = i ∧
+      (State.run prog input free (t + 3 + 5 * i)).regs 13 = OUTPUT_ADDR + 8 * i ∧
+      ∀ j < i, WritesOutput prog input free (t + 5 + 5 * j) j
         (load8 M (OUTPUT_ADDR + 8 * j)) := by
     intro i
     induction i with
@@ -357,133 +380,126 @@ theorem bios_output (hb : prog.HasBios p entry) {t : ℕ}
   simp only [BIOS_RETURN_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR, Nat.reduceMul, Nat.reduceAdd,
     Nat.cast_ofNat] at hpc
   -- all published: out of the loop, and the jump to the end
-  have e1 : (State.run (p := p) prog input free (t + 164)).pc = (4156 : ZMod p) := by
+  have e1 : (State.run prog input free (t + 164)).pc = (4156 : ℤ) := by
     rw [show t + 164 = t + 3 + 5 * 32 + 1 by ring, State.run]
     simp only [State.step, hpc, a10]
     bios_step
     simp [h11, h12]
-    norm_num
   rw [show t + 165 = t + 164 + 1 by ring, State.run]
   simp only [State.step, e1, a15]
   bios_step
-  simp [END_PC_ADDR]
 
-/-- **The exit system call, with code 0.** From the handler, with `a7 = 93` and `a0 = 0`, the run is
-at the BIOS's return address two steps later, with its memory unchanged: `bios_output` then
+/-- **The exit system call, with code 0.** From the handler, with `r17 = 93` and `r10 = 0`, the run
+is at the BIOS's return address two steps later, with its memory unchanged: `bios_output` then
 publishes the output and ends the run. -/
-theorem bios_exit_zero (hb : prog.HasBios p entry) {t : ℕ}
-    (ht : (State.run prog input free t).pc = (ECALL_HANDLER_ADDR : ZMod p))
-    (h17 : (State.run (p := p) prog input free t).regs 17 = CAUSE_EXIT)
-    (h10 : (State.run (p := p) prog input free t).regs 10 = 0) :
-    (State.run (p := p) prog input free (t + 2)).pc = (BIOS_RETURN_ADDR : ZMod p) ∧
-      (State.run (p := p) prog input free (t + 2)).mem =
-        (State.run (p := p) prog input free t).mem := by
+theorem bios_exit_zero (hb : prog.HasBios entry) {t : ℕ}
+    (ht : (State.run prog input free t).pc = (ECALL_HANDLER_ADDR : ℤ))
+    (h17 : (State.run prog input free t).regs 17 = CAUSE_EXIT)
+    (h10 : (State.run prog input free t).regs 10 = 0) :
+    (State.run prog input free (t + 2)).pc = (BIOS_RETURN_ADDR : ℤ) ∧
+      (State.run prog input free (t + 2)).mem =
+        (State.run prog input free t).mem := by
   have a16 := hb.at 16 (by simp [bios])
   have a18 := hb.at 18 (by simp [bios])
   simp [bios, ECALL_HANDLER_ADDR, BIOS_RETURN_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR] at a16 a18
-  simp only [ECALL_HANDLER_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR, Nat.reduceMul, Nat.reduceAdd,
+  simp only [ECALL_HANDLER_ADDR, BIOS_RETURN_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR, Nat.reduceMul, Nat.reduceAdd,
     Nat.cast_ofNat] at ht
   -- the exit system call
-  have e1 : State.run (p := p) prog input free (t + 1) =
-      ⟨(4168 : ZMod p), 1, (State.run (p := p) prog input free t).mem,
-        (State.run (p := p) prog input free t).regs⟩ := by
+  have e1 : State.run prog input free (t + 1) =
+      ⟨(4168 : ℤ), 1, (State.run prog input free t).mem,
+        (State.run prog input free t).regs⟩ := by
     rw [State.run]
     simp only [State.step, ht, a16]
     bios_step
     simp [h17, CAUSE_EXIT]
-    norm_num
   -- with code 0
   rw [State.run, e1]
   simp only [State.step, a18]
   bios_step
   simp [h10, BIOS_RETURN_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR]
-  norm_num
 
-/-- **The exit system call, with another code.** From the handler, with `a7 = 93` and `a0 ≠ 0`, the
-run reaches the BIOS's `HALT`, at `ECALL_HANDLER_ADDR + 12`, two steps later: no run of more steps
+/-- **The exit system call, with another code.** From the handler, with `r17 = 93` and `r10 ≠ 0`,
+the run reaches the BIOS's `HALT`, at `ECALL_HANDLER_ADDR + 12`, two steps later: no run of more steps
 is free of failures. -/
-theorem bios_exit_halt (hb : prog.HasBios p entry) {t : ℕ}
-    (ht : (State.run prog input free t).pc = (ECALL_HANDLER_ADDR : ZMod p))
-    (h17 : (State.run (p := p) prog input free t).regs 17 = CAUSE_EXIT)
-    (h10 : (State.run (p := p) prog input free t).regs 10 ≠ 0) :
-    (State.run (p := p) prog input free (t + 2)).pc = ((ECALL_HANDLER_ADDR + 12 : ℕ) : ZMod p) ∧
-      ∀ n, t + 2 < n → ¬ NoFail (p := p) prog input free n := by
+theorem bios_exit_halt (hb : prog.HasBios entry) {t : ℕ}
+    (ht : (State.run prog input free t).pc = (ECALL_HANDLER_ADDR : ℤ))
+    (h17 : (State.run prog input free t).regs 17 = CAUSE_EXIT)
+    (h10 : (State.run prog input free t).regs 10 ≠ 0) :
+    (State.run prog input free (t + 2)).pc = ((ECALL_HANDLER_ADDR + 12 : ℕ) : ℤ) ∧
+      ∀ n, t + 2 < n → ¬ NoFail n prog input free := by
   have a16 := hb.at 16 (by simp [bios])
   have a18 := hb.at 18 (by simp [bios])
   have a19 := hb.at 19 (by simp [bios])
   simp [bios, ECALL_HANDLER_ADDR, BIOS_RETURN_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR] at a16 a18 a19
-  simp only [ECALL_HANDLER_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR, Nat.reduceMul, Nat.reduceAdd,
+  simp only [ECALL_HANDLER_ADDR, BIOS_RETURN_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR, Nat.reduceMul, Nat.reduceAdd,
     Nat.cast_ofNat] at ht
   -- the exit system call
-  have e1 : State.run (p := p) prog input free (t + 1) =
-      ⟨(4168 : ZMod p), 1, (State.run (p := p) prog input free t).mem,
-        (State.run (p := p) prog input free t).regs⟩ := by
+  have e1 : State.run prog input free (t + 1) =
+      ⟨(4168 : ℤ), 1, (State.run prog input free t).mem,
+        (State.run prog input free t).regs⟩ := by
     rw [State.run]
     simp only [State.step, ht, a16]
     bios_step
     simp [h17, CAUSE_EXIT]
-    norm_num
   -- with another code: the `HALT`
-  have e2 : (State.run (p := p) prog input free (t + 2)).pc = (4172 : ZMod p) := by
+  have e2 : (State.run prog input free (t + 2)).pc = (4172 : ℤ) := by
     rw [State.run, e1]
     simp only [State.step, a18]
     bios_step
     simp [h10]
-    norm_num
-  refine ⟨by rw [e2]; simp [ECALL_HANDLER_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR], ?_⟩
+  refine ⟨by rw [e2]; simp [ECALL_HANDLER_ADDR, BIOS_RETURN_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR], ?_⟩
   intro n hn hno
   apply hno (t + 2) hn
   left
-  rw [e2, a19]
-  simp [Instr.halts, mk]
+  rw [State.Halts, e2, a19]
+  simp [Instr.halts, instr]
   decide
 
-/-- **Any other system call.** From the handler, with `a7 ≠ 93`, the run returns to `ra` two steps
+/-- **Any other system call.** From the handler, with `r17 ≠ 93`, the run returns to `r1` two steps
 later, with its memory and registers unchanged. -/
-theorem bios_ecall_return (hb : prog.HasBios p entry) {t : ℕ}
-    (ht : (State.run prog input free t).pc = (ECALL_HANDLER_ADDR : ZMod p))
-    (h17 : (State.run (p := p) prog input free t).regs 17 ≠ CAUSE_EXIT) :
-    (State.run (p := p) prog input free (t + 2)).pc =
-        (((State.run (p := p) prog input free t).regs 1 % 2 ^ 32 : ℕ) : ZMod p) ∧
-      (State.run (p := p) prog input free (t + 2)).mem =
-        (State.run (p := p) prog input free t).mem ∧
-      (State.run (p := p) prog input free (t + 2)).regs =
-        (State.run (p := p) prog input free t).regs := by
+theorem bios_ecall_return (hb : prog.HasBios entry) {t : ℕ}
+    (ht : (State.run prog input free t).pc = (ECALL_HANDLER_ADDR : ℤ))
+    (h17 : (State.run prog input free t).regs 17 ≠ CAUSE_EXIT) :
+    (State.run prog input free (t + 2)).pc =
+        ((State.run prog input free t).regs 1 : ℤ) ∧
+      (State.run prog input free (t + 2)).mem =
+        (State.run prog input free t).mem ∧
+      (State.run prog input free (t + 2)).regs =
+        (State.run prog input free t).regs := by
   have a16 := hb.at 16 (by simp [bios])
   have a17 := hb.at 17 (by simp [bios])
   simp [bios, ECALL_HANDLER_ADDR, BIOS_RETURN_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR] at a16 a17
-  simp only [ECALL_HANDLER_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR, Nat.reduceMul, Nat.reduceAdd,
+  simp only [ECALL_HANDLER_ADDR, BIOS_RETURN_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR, Nat.reduceMul, Nat.reduceAdd,
     Nat.cast_ofNat] at ht
   -- not the exit system call
-  have e1 : State.run (p := p) prog input free (t + 1) =
-      ⟨(4164 : ZMod p), 0, (State.run (p := p) prog input free t).mem,
-        (State.run (p := p) prog input free t).regs⟩ := by
+  have e1 : State.run prog input free (t + 1) =
+      ⟨(4164 : ℤ), 0, (State.run prog input free t).mem,
+        (State.run prog input free t).regs⟩ := by
     rw [State.run]
     simp only [State.step, ht, a16]
     bios_step
     simp [h17]
-    norm_num
-  -- the return to `ra`
+  -- the return to `r1`
   rw [State.run, e1]
   simp only [State.step, a17]
   bios_step
 
 /-- The instruction at `END_PC_ADDR`: a copy of 0 that stays there. -/
-lemma Program.HasBios.at_end (hb : prog.HasBios p entry) :
-    prog.at (END_PC_ADDR : ZMod p) = Zisk.mk OP_COPYB (.imm 0) (.imm 0) .none 0 0 := by
+lemma Program.HasBios.at_end (hb : prog.HasBios entry) :
+    prog.at (END_PC_ADDR : ℤ) = Zisk.instr OP_COPYB (.imm 0) (.imm 0) .none 0 0 := by
   simpa [bios] using hb.at 1 (by simp [bios])
 
 /-- **The end.** From `END_PC_ADDR`, the run stays there. -/
-theorem bios_end (hb : prog.HasBios p entry) {n : ℕ}
-    (hend : (State.run (p := p) prog input free n).pc = (END_PC_ADDR : ZMod p)) (j : ℕ) :
-    (State.run (p := p) prog input free (n + j)).pc = (END_PC_ADDR : ZMod p) := by
+theorem bios_end (hb : prog.HasBios entry) {n : ℕ}
+    (hend : (State.run prog input free n).pc = (END_PC_ADDR : ℤ)) (j : ℕ) :
+    (State.run prog input free (n + j)).pc = (END_PC_ADDR : ℤ) := by
   have a1 := hb.at_end
   induction j with
   | zero => exact hend
   | succ j ih =>
     rw [← add_assoc, State.run]
     simp only [State.step, ih, a1]
-    simp [mk, nextPc]
+    simp [instr, nextPc]
 
 end Run
 

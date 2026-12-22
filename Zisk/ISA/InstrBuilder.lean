@@ -1,13 +1,17 @@
-import Zisk.ISA.Program
+import Zisk.ISA.Instr
 
 /-!
 # The Instruction Builder
 
-ZisK's instruction builder: an instruction from where its operands come from, where its value goes,
-and its jumps.
+A shorter way to write an instruction. An `Instr` is a flat record of flags (`aSrcImm`, `aSrcMem`,
+`bSrcInd`, `storeMem`, …), most combinations of which make no sense. The builder says only what
+an instruction means: where operand `a` comes from (`SrcA`), where `b` comes from (`SrcB`), where
+its value goes (`Dst`), its operation and its jumps; and `instr` sets the flags to match. It
+follows ZisK's own instruction builder, which its transpiler uses.
 
-What it builds is valid (`mk_valid`) when its operands and destination are, and an indirect access
-has a width of 1, 2, 4 or 8 bytes.
+The builder is not part of the specification, and needs no trust: the machine runs `Instr`s, and
+the transpiler is proved correct through what `instr` builds. Were it to set a flag wrongly,
+nothing false would follow; the proofs about the instructions it builds would fail.
 -/
 
 namespace Zisk
@@ -48,7 +52,7 @@ inductive Dst
   | ind (off : ℤ)
 
 /-- The ZisK instruction from its components. -/
-def mk (op : ℕ) (a : SrcA) (b : SrcB) (dst : Dst) (jmp1 jmp2 : ℤ) (setPc : Bool := false)
+def instr (op : ℕ) (a : SrcA) (b : SrcB) (dst : Dst) (jmp1 jmp2 : ℤ) (setPc : Bool := false)
     (storePc : Bool := false) (width : ℕ := 0) : Instr where
   op := op
   external := decide (op ∉ mainOps)
@@ -98,11 +102,14 @@ def Dst.Valid : Dst → Prop
   | .mem addr => addr < 2 ^ 33
   | .ind off => off.natAbs < 2 ^ 32
 
-instance (a : SrcA) : Decidable a.Valid := by cases a <;> unfold SrcA.Valid <;> infer_instance
+/-- Whether a source of `a` is valid is decidable. -/
+instance SrcA.decidableValid (a : SrcA) : Decidable a.Valid := by cases a <;> unfold SrcA.Valid <;> infer_instance
 
-instance (b : SrcB) : Decidable b.Valid := by cases b <;> unfold SrcB.Valid <;> infer_instance
+/-- Whether a source of `b` is valid is decidable. -/
+instance SrcB.decidableValid (b : SrcB) : Decidable b.Valid := by cases b <;> unfold SrcB.Valid <;> infer_instance
 
-instance (d : Dst) : Decidable d.Valid := by cases d <;> unfold Dst.Valid <;> infer_instance
+/-- Whether a destination is valid is decidable. -/
+instance Dst.decidableValid (d : Dst) : Decidable d.Valid := by cases d <;> unfold Dst.Valid <;> infer_instance
 
 /-- An immediate `a` below `2⁶⁴` is valid. -/
 lemma SrcA.valid_imm {v : ℕ} (h : v < 2 ^ 64) : (SrcA.imm v).Valid := h
@@ -130,33 +137,38 @@ def Dst.IsInd : Dst → Prop
 attribute [simp] Dst.IsInd.eq_1 Dst.IsInd.eq_2 Dst.IsInd.eq_3 Dst.IsInd.eq_4
 
 /-- The builder makes a valid instruction of an operation the machine runs, valid operands and
-destination, and, if it makes an indirect access, a width of 1, 2, 4 or 8 bytes. -/
-lemma mk_valid {op : ℕ} {a : SrcA} {b : SrcB} {d : Dst} {jmp1 jmp2 : ℤ} {setPc storePc : Bool}
+destination, if it makes an indirect access, a width of 1, 2, 4 or 8 bytes, and jumps below `2³²`
+in size. -/
+lemma instr_valid {op : ℕ} {a : SrcA} {b : SrcB} {d : Dst} {jmp1 jmp2 : ℤ} {setPc storePc : Bool}
     {width : ℕ} (hop : op ∈ mainOps ∨ op ∈ instructionOps) (ha : a.Valid) (hb : b.Valid)
-    (hd : d.Valid) (hw : b.IsInd ∨ d.IsInd → width = 1 ∨ width = 2 ∨ width = 4 ∨ width = 8) :
-    (mk op a b d jmp1 jmp2 setPc storePc width).Valid := by
+    (hd : d.Valid) (hw : b.IsInd ∨ d.IsInd → width = 1 ∨ width = 2 ∨ width = 4 ∨ width = 8)
+    (hj1 : jmp1.natAbs < 2 ^ 32) (hj2 : jmp2.natAbs < 2 ^ 32) :
+    (instr op a b d jmp1 jmp2 setPc storePc width).Valid := by
   have hm : op ∈ m32Ops → op ∉ mainOps := (by decide : ∀ x ∈ m32Ops, x ∉ mainOps) op
   constructor
   -- the operation
-  · intro h; simp only [mk, decide_eq_true_eq] at h; exact hop.resolve_left h
-  · intro h; simpa [mk] using h
+  · intro h; simp only [instr, decide_eq_true_eq] at h; exact hop.resolve_left h
+  · intro h; simpa [instr] using h
   -- the operands and the destination, one at a time
-  · cases a <;> simp [mk, SrcA.Valid] at ha ⊢ <;> omega
-  · cases b <;> simp [mk, SrcB.Valid] at hb ⊢ <;> omega
-  · cases d <;> simp [mk, Dst.Valid] at hd ⊢ <;> omega
-  · cases a <;> simp [mk, SrcA.Valid] at ha ⊢; exact ha
-  · cases b <;> simp [mk, SrcB.Valid] at hb ⊢; exact hb
-  · cases a <;> simp [mk]
-  · cases b <;> simp [mk]
-  · cases b <;> simp [mk]
-  · cases d <;> simp [mk]
-  · intro h; exact hw (by cases b <;> cases d <;> simp_all [mk])
-  · cases b <;> simp [mk, SrcB.Valid] at hb ⊢; exact hb
-  · cases d <;> simp [mk, Dst.Valid] at hd ⊢; exact hd
-  · cases a <;> simp [mk, SrcA.Valid] at ha ⊢; exact ha
-  · cases b <;> simp [mk, SrcB.Valid] at hb ⊢; exact hb
-  · cases d <;> simp [mk, Dst.Valid] at hd ⊢; exact hd
+  · cases a <;> simp [instr, SrcA.Valid] at ha ⊢ <;> omega
+  · cases b <;> simp [instr, SrcB.Valid] at hb ⊢ <;> omega
+  · cases d <;> simp [instr, Dst.Valid] at hd ⊢ <;> omega
+  · cases a <;> simp [instr, SrcA.Valid] at ha ⊢; exact ha
+  · cases b <;> simp [instr, SrcB.Valid] at hb ⊢; exact hb
+  · cases a <;> simp [instr]
+  · cases b <;> simp [instr]
+  · cases b <;> simp [instr]
+  · cases d <;> simp [instr]
+  · intro h; exact hw (by cases b <;> cases d <;> simp_all [instr])
+  · cases b <;> simp [instr, SrcB.Valid] at hb ⊢; exact hb
+  · cases d <;> simp [instr, Dst.Valid] at hd ⊢; exact hd
+  · cases a <;> simp [instr, SrcA.Valid] at ha ⊢; exact ha
+  · cases b <;> simp [instr, SrcB.Valid] at hb ⊢; exact hb
+  · cases d <;> simp [instr, Dst.Valid] at hd ⊢; exact hd
   -- a 32-bit operation is external
-  · intro h; simp only [mk, decide_eq_true_eq] at h ⊢; exact ⟨hm h, h⟩
+  · intro h; simp only [instr, decide_eq_true_eq] at h ⊢; exact ⟨hm h, h⟩
+  -- the jumps
+  · exact hj1
+  · exact hj2
 
 end Zisk

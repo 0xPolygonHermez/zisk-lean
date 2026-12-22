@@ -44,53 +44,53 @@ lemma msgAccess_accessMsg {x : MemAccess (ZMod p × ZMod p)} (ha : x.addr < p) (
 /-! ## The Whole System -/
 
 section
-variable {N M : ℕ} {hN : 0 < N} {hM : 0 < M} {prog : Program} {hprog : prog.Valid p}
+variable {N M : ℕ} {hN : 0 < N} {hM : 0 < M} {prog : Program} {hprog : prog.Valid}
   {publics : ℕ → ZMod p}
   {w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p)}
 
 /-- The messages Main assumes on the memory bus. -/
 abbrev mainMsgs (w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p)) :
     List (Array (ZMod p)) :=
-  (w.instances (mainIndex N M hN hM prog hprog)).flatMap (Main.msgs N)
+  (w.instances (mainIndex (p := p) N M hN hM prog hprog)).flatMap (Main.msgs N)
 
 /-- The accesses the memories prove. -/
 abbrev memAccesses (w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p)) :
     List (MemAccess (ZMod p × ZMod p)) :=
-  (w.instances (memIndex N M hN hM prog hprog)).flatMap (Mem.accesses M) ++
-    (w.instances (inputDataIndex N M hN hM prog hprog)).flatMap (InputData.accesses M)
+  (w.instances (memIndex (p := p) N M hN hM prog hprog)).flatMap (Mem.accesses M) ++
+    (w.instances (inputDataIndex (p := p) N M hN hM prog hprog)).flatMap (InputData.accesses M)
 
 /-- The messages the memories prove on the memory bus. -/
 abbrev memMsgs (w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p)) :
     List (Array (ZMod p)) :=
   (memAccesses w).map (fun x => accessMsg (toBytes x)) ++
-    (w.instances (romDataIndex N M hN hM prog hprog)).flatMap (RomData.msgs M)
+    (w.instances (romDataIndex (p := p) N M hN hM prog hprog)).flatMap (RomData.msgs M)
 
 /-- What the ROM pulls from the memory bus. -/
 abbrev romPulls (w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p)) :
     List (Array (ZMod p)) :=
-  (w.instances (romIndex N M hN hM prog hprog)).flatMap fun _ => prog.dataMsgs
+  (w.instances (romIndex (p := p) N M hN hM prog hprog)).flatMap fun _ => prog.dataMsgs
 
 /-- What the relays push on the memory bus: MemAlignByte's, then MemAlign's. -/
 abbrev relayPushes (w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p))
     (publics : ℕ → ZMod p) : List (Array (ZMod p)) :=
-  (w.instances (memAlignByteIndex N M hN hM prog hprog)).flatMap (MemAlignByte.pushes MEMORY_BUS_ID) ++
-    (w.instances (memAlignIndex N M hN hM prog hprog)).flatMap (MemAlign.pushes MEMORY_BUS_ID publics)
+  (w.instances (memAlignByteIndex (p := p) N M hN hM prog hprog)).flatMap (MemAlignByte.pushes MEMORY_BUS_ID) ++
+    (w.instances (memAlignIndex (p := p) N M hN hM prog hprog)).flatMap (MemAlign.pushes MEMORY_BUS_ID publics)
 
 /-- What the relays pull from the memory bus: MemAlignByte's, then MemAlign's. -/
 abbrev relayPulls (w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p))
     (publics : ℕ → ZMod p) : List (Array (ZMod p)) :=
-  (w.instances (memAlignByteIndex N M hN hM prog hprog)).flatMap (MemAlignByte.pulls MEMORY_BUS_ID) ++
-    (w.instances (memAlignIndex N M hN hM prog hprog)).flatMap (MemAlign.pulls MEMORY_BUS_ID publics)
+  (w.instances (memAlignByteIndex (p := p) N M hN hM prog hprog)).flatMap (MemAlignByte.pulls MEMORY_BUS_ID) ++
+    (w.instances (memAlignIndex (p := p) N M hN hM prog hprog)).flatMap (MemAlign.pulls MEMORY_BUS_ID publics)
 
 /-- What Main pulls of its registers. -/
 abbrev mainRegPulls (w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p)) :
     List (Array (ZMod p)) :=
-  (w.instances (mainIndex N M hN hM prog hprog)).flatMap (Main.regPulls N)
+  (w.instances (mainIndex (p := p) N M hN hM prog hprog)).flatMap (Main.regPulls N)
 
 /-- What Main pushes of its registers. -/
 abbrev mainRegPushes (w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p)) :
     List (Array (ZMod p)) :=
-  (w.instances (mainIndex N M hN hM prog hprog)).flatMap (Main.regPushes N)
+  (w.instances (mainIndex (p := p) N M hN hM prog hprog)).flatMap (Main.regPushes N)
 
 /-- **The whole memory bus, as messages.** What the global terms, Main, the ROM and the relays pull
 is what the memories, Main and the relays push, up to order, and fewer than `p` messages. This is
@@ -124,11 +124,11 @@ theorem ziskSystem_memBusPerm
       MAIN_CONTINUATION_BUS_ID, MEMORY_CONTINUATION_BUS_ID, ROM_DATA_CONTINUATION_BUS_ID,
       OPERATION_BUS_ID]
   -- the AIRs that push and pull on the memory bus
-  set pushers := [memIndex N M hN hM prog hprog, inputDataIndex N M hN hM prog hprog,
-    romDataIndex N M hN hM prog hprog, mainIndex N M hN hM prog hprog,
-    memAlignByteIndex N M hN hM prog hprog, memAlignIndex N M hN hM prog hprog] with hpushers
-  set pullers := [mainIndex N M hN hM prog hprog, romIndex N M hN hM prog hprog,
-    memAlignByteIndex N M hN hM prog hprog, memAlignIndex N M hN hM prog hprog] with hpullers
+  set pushers := [memIndex (p := p) N M hN hM prog hprog, inputDataIndex (p := p) N M hN hM prog hprog,
+    romDataIndex (p := p) N M hN hM prog hprog, mainIndex (p := p) N M hN hM prog hprog,
+    memAlignByteIndex (p := p) N M hN hM prog hprog, memAlignIndex (p := p) N M hN hM prog hprog] with hpushers
+  set pullers := [mainIndex (p := p) N M hN hM prog hprog, romIndex (p := p) N M hN hM prog hprog,
+    memAlignByteIndex (p := p) N M hN hM prog hprog, memAlignIndex (p := p) N M hN hM prog hprog] with hpullers
   have hpushN : pushers.Nodup := by
     simp [hpushers, memIndex, inputDataIndex, romDataIndex, mainIndex, memAlignByteIndex,
       memAlignIndex]
@@ -140,7 +140,7 @@ theorem ziskSystem_memBusPerm
     intro j hj inst
     simp only [hpushers, List.mem_cons, List.not_mem_nil, or_false, not_or] at hj
     obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hj
-    by_cases hr : j = romIndex N M hN hM prog hprog
+    by_cases hr : j = romIndex (p := p) N M hN hM prog hprog
     · rw [hr]
       simp [FormalAir.ledgerPushes, (ziskSystem_formal_rom N M hN hM prog hprog).1,
         (ziskSystem_formal_rom N M hN hM prog hprog).2.1]
@@ -152,17 +152,17 @@ theorem ziskSystem_memBusPerm
     intro j hj inst
     simp only [hpullers, List.mem_cons, List.not_mem_nil, or_false, not_or] at hj
     obtain ⟨h1, h2, h3, h4⟩ := hj
-    by_cases hm : j = memIndex N M hN hM prog hprog
+    by_cases hm : j = memIndex (p := p) N M hN hM prog hprog
     · rw [hm]
       simp [FormalAir.ledgerPulls, (ziskSystem_formal_mem N M hN hM prog hprog).1,
         (ziskSystem_formal_mem N M hN hM prog hprog).2.2, Mem.pulls, MEMORY_BUS_ID,
         MEMORY_CONTINUATION_BUS_ID]
-    by_cases hi : j = inputDataIndex N M hN hM prog hprog
+    by_cases hi : j = inputDataIndex (p := p) N M hN hM prog hprog
     · rw [hi]
       simp [FormalAir.ledgerPulls, (ziskSystem_formal_inputData N M hN hM prog hprog).1,
         (ziskSystem_formal_inputData N M hN hM prog hprog).2.2, InputData.pulls, MEMORY_BUS_ID,
         MEMORY_CONTINUATION_BUS_ID]
-    by_cases hd : j = romDataIndex N M hN hM prog hprog
+    by_cases hd : j = romDataIndex (p := p) N M hN hM prog hprog
     · rw [hd]
       simp [FormalAir.ledgerPulls, (ziskSystem_formal_romData N M hN hM prog hprog).1,
         (ziskSystem_formal_romData N M hN hM prog hprog).2.2, RomData.pulls, MEMORY_BUS_ID,
@@ -171,63 +171,63 @@ theorem ziskSystem_memBusPerm
         (absurd · h3) (absurd · h4) (absurd · hi) (absurd · h2) (absurd · hd) publics inst).2
   -- what each of them pushes and pulls there
   have hm : ((ziskSystem (p := p) N M hN hM prog hprog).formal
-      (memIndex N M hN hM prog hprog)).ledgerPushes MEMORY_BUS_ID publics =
+      (memIndex (p := p) N M hN hM prog hprog)).ledgerPushes MEMORY_BUS_ID publics =
       fun inst => (Mem.accesses M inst).map fun x => accessMsg (toBytes x) := by
     funext inst
     simp [FormalAir.ledgerPushes, (ziskSystem_formal_mem N M hN hM prog hprog).1,
       (ziskSystem_formal_mem N M hN hM prog hprog).2.1, Mem.pushes]
   have hin : ((ziskSystem (p := p) N M hN hM prog hprog).formal
-      (inputDataIndex N M hN hM prog hprog)).ledgerPushes MEMORY_BUS_ID publics =
+      (inputDataIndex (p := p) N M hN hM prog hprog)).ledgerPushes MEMORY_BUS_ID publics =
       fun inst => (InputData.accesses M inst).map fun x => accessMsg (toBytes x) := by
     funext inst
     simp [FormalAir.ledgerPushes, (ziskSystem_formal_inputData N M hN hM prog hprog).1,
       (ziskSystem_formal_inputData N M hN hM prog hprog).2.1, InputData.pushes]
   have hrd : ((ziskSystem (p := p) N M hN hM prog hprog).formal
-      (romDataIndex N M hN hM prog hprog)).ledgerPushes MEMORY_BUS_ID publics =
+      (romDataIndex (p := p) N M hN hM prog hprog)).ledgerPushes MEMORY_BUS_ID publics =
       fun inst => RomData.msgs M inst := by
     funext inst
     simp [FormalAir.ledgerPushes, (ziskSystem_formal_romData N M hN hM prog hprog).1,
       (ziskSystem_formal_romData N M hN hM prog hprog).2.1, RomData.pushes]
   have hnp : ((ziskSystem (p := p) N M hN hM prog hprog).formal
-      (mainIndex N M hN hM prog hprog)).ledgerPushes MEMORY_BUS_ID publics =
+      (mainIndex (p := p) N M hN hM prog hprog)).ledgerPushes MEMORY_BUS_ID publics =
       Main.regPushes N := by
     funext inst
     simp [FormalAir.ledgerPushes, (ziskSystem_formal_main N M hN hM prog hprog).1,
       (ziskSystem_formal_main N M hN hM prog hprog).2.1, Main.pushes, MEMORY_BUS_ID,
       MAIN_CONTINUATION_BUS_ID]
   have hn : ((ziskSystem (p := p) N M hN hM prog hprog).formal
-      (mainIndex N M hN hM prog hprog)).ledgerPulls MEMORY_BUS_ID publics =
+      (mainIndex (p := p) N M hN hM prog hprog)).ledgerPulls MEMORY_BUS_ID publics =
       fun inst => Main.msgs N inst ++ Main.regPulls N inst := by
     funext inst
     simp [FormalAir.ledgerPulls, (ziskSystem_formal_main N M hN hM prog hprog).1,
       (ziskSystem_formal_main N M hN hM prog hprog).2.2, Main.pulls, MEMORY_BUS_ID,
       MAIN_CONTINUATION_BUS_ID]
   have hr : ((ziskSystem (p := p) N M hN hM prog hprog).formal
-      (romIndex N M hN hM prog hprog)).ledgerPulls MEMORY_BUS_ID publics =
+      (romIndex (p := p) N M hN hM prog hprog)).ledgerPulls MEMORY_BUS_ID publics =
       fun _ => prog.dataMsgs := by
     funext inst
     simp [FormalAir.ledgerPulls, (ziskSystem_formal_rom N M hN hM prog hprog).1,
       (ziskSystem_formal_rom N M hN hM prog hprog).2.2]
   have hbp : ((ziskSystem (p := p) N M hN hM prog hprog).formal
-      (memAlignByteIndex N M hN hM prog hprog)).ledgerPushes MEMORY_BUS_ID publics =
+      (memAlignByteIndex (p := p) N M hN hM prog hprog)).ledgerPushes MEMORY_BUS_ID publics =
       MemAlignByte.pushes MEMORY_BUS_ID := by
     funext inst
     simp [FormalAir.ledgerPushes, (ziskSystem_formal_memAlignByte N M hN hM prog hprog).1,
       (ziskSystem_formal_memAlignByte N M hN hM prog hprog).2.1]
   have hbl : ((ziskSystem (p := p) N M hN hM prog hprog).formal
-      (memAlignByteIndex N M hN hM prog hprog)).ledgerPulls MEMORY_BUS_ID publics =
+      (memAlignByteIndex (p := p) N M hN hM prog hprog)).ledgerPulls MEMORY_BUS_ID publics =
       MemAlignByte.pulls MEMORY_BUS_ID := by
     funext inst
     simp [FormalAir.ledgerPulls, (ziskSystem_formal_memAlignByte N M hN hM prog hprog).1,
       (ziskSystem_formal_memAlignByte N M hN hM prog hprog).2.2]
   have hap : ((ziskSystem (p := p) N M hN hM prog hprog).formal
-      (memAlignIndex N M hN hM prog hprog)).ledgerPushes MEMORY_BUS_ID publics =
+      (memAlignIndex (p := p) N M hN hM prog hprog)).ledgerPushes MEMORY_BUS_ID publics =
       MemAlign.pushes MEMORY_BUS_ID publics := by
     funext inst
     simp [FormalAir.ledgerPushes, (ziskSystem_formal_memAlign N M hN hM prog hprog).1,
       (ziskSystem_formal_memAlign N M hN hM prog hprog).2.1]
   have hal : ((ziskSystem (p := p) N M hN hM prog hprog).formal
-      (memAlignIndex N M hN hM prog hprog)).ledgerPulls MEMORY_BUS_ID publics =
+      (memAlignIndex (p := p) N M hN hM prog hprog)).ledgerPulls MEMORY_BUS_ID publics =
       MemAlign.pulls MEMORY_BUS_ID publics := by
     funext inst
     simp [FormalAir.ledgerPulls, (ziskSystem_formal_memAlign N M hN hM prog hprog).1,
@@ -241,7 +241,7 @@ theorem ziskSystem_memBusPerm
   rw [hm, hin, hrd, hnp, hbp, hap] at e1
   rw [hn, hr, hbl, hal] at e2
   -- Main's pulls, its accesses then its registers
-  have hmain := flatMap_append_perm (w.instances (mainIndex N M hN hM prog hprog)) (Main.msgs N)
+  have hmain := flatMap_append_perm (w.instances (mainIndex (p := p) N M hN hM prog hprog)) (Main.msgs N)
     (Main.regPulls N)
   have e2' : (w.pulled publics MEMORY_BUS_ID fun k =>
       ((ziskSystem (p := p) N M hN hM prog hprog).formal k).ledgerPulls MEMORY_BUS_ID publics).Perm
@@ -269,11 +269,11 @@ theorem ziskSystem_ops
   have sound := (ziskSystem (p := p) N M hN hM prog hprog).soundness publics w accepts
   -- MemAlignByte's byte ops, instance by instance
   obtain ⟨Ob, hOb, hb1, hb2⟩ : ∃ O : List (ByteOp p), (∀ op ∈ O, op.Valid) ∧
-      (w.instances (memAlignByteIndex N M hN hM prog hprog)).flatMap
+      (w.instances (memAlignByteIndex (p := p) N M hN hM prog hprog)).flatMap
         (MemAlignByte.pushes MEMORY_BUS_ID) = O.map ByteOp.msg ∧
-      (w.instances (memAlignByteIndex N M hN hM prog hprog)).flatMap
+      (w.instances (memAlignByteIndex (p := p) N M hN hM prog hprog)).flatMap
         (MemAlignByte.pulls MEMORY_BUS_ID) = O.flatMap ByteOp.wordMsgs := by
-    have spec := sound.2.1 (memAlignByteIndex N M hN hM prog hprog)
+    have spec := sound.2.1 (memAlignByteIndex (p := p) N M hN hM prog hprog)
     suffices ∀ L : List (Instance (ZMod p)), (∀ inst ∈ L, MemAlignByteSpec inst) →
         ∃ O : List (ByteOp p), (∀ op ∈ O, op.Valid) ∧
           L.flatMap (MemAlignByte.pushes MEMORY_BUS_ID) = O.map ByteOp.msg ∧
@@ -290,11 +290,11 @@ theorem ziskSystem_ops
       · exact hO op h
   -- MemAlign's accesses, instance by instance
   obtain ⟨Oa, hOa, ha1, ha2⟩ : ∃ O : List (AlignOp p), (∀ op ∈ O, op.Valid) ∧
-      ((w.instances (memAlignIndex N M hN hM prog hprog)).flatMap
+      ((w.instances (memAlignIndex (p := p) N M hN hM prog hprog)).flatMap
         (MemAlign.pushes MEMORY_BUS_ID publics)).Perm (O.map AlignOp.msg) ∧
-      ((w.instances (memAlignIndex N M hN hM prog hprog)).flatMap
+      ((w.instances (memAlignIndex (p := p) N M hN hM prog hprog)).flatMap
         (MemAlign.pulls MEMORY_BUS_ID publics)).Perm (O.flatMap AlignOp.wordMsgs) := by
-    have spec := sound.2.1 (memAlignIndex N M hN hM prog hprog)
+    have spec := sound.2.1 (memAlignIndex (p := p) N M hN hM prog hprog)
     suffices ∀ L : List (Instance (ZMod p)), (∀ inst ∈ L, MemAlignSpec publics inst) →
         ∃ O : List (AlignOp p), (∀ op ∈ O, op.Valid) ∧
           (L.flatMap (MemAlign.pushes MEMORY_BUS_ID publics)).Perm (O.map AlignOp.msg) ∧
@@ -586,7 +586,7 @@ theorem ziskSystem_memKeys (hpM : M * 2 ^ 39 + 2 ^ 40 < p)
   have hp34 : M * 2 ^ 38 + 2 ^ 34 < p :=
     Nat.lt_of_le_of_lt (Nat.add_le_add (Nat.mul_le_mul_left _ (by norm_num)) (by norm_num)) hpM
   have hb := internal_addrs
-  have haddr : ∀ inst ∈ w.instances (memIndex N M hN hM prog hprog), ∀ i < M,
+  have haddr : ∀ inst ∈ w.instances (memIndex (p := p) N M hN hM prog hprog), ∀ i < M,
       inst.witness 6 i = 1 → Mem.addrVal inst i < 2 ^ 32 := by
     intro inst hinst i hi _
     obtain ⟨hb', hr, -⟩ := ziskSystem_mem_bounds accepts inst hinst
@@ -594,20 +594,20 @@ theorem ziskSystem_memKeys (hpM : M * 2 ^ 39 + 2 ^ 40 < p)
     omega
   have hclock := ziskSystem_memClock N M hN hM prog hprog hpM publics w accepts haddr
   -- the accesses, their addresses below `2³²`
-  have hbound : ∀ x ∈ (w.instances (memIndex N M hN hM prog hprog)).flatMap (Mem.accesses M),
+  have hbound : ∀ x ∈ (w.instances (memIndex (p := p) N M hN hM prog hprog)).flatMap (Mem.accesses M),
       x.addr < 2 ^ 32 := by
     intro x hx
     obtain ⟨inst, hinst, hx'⟩ := List.mem_flatMap.1 hx
     obtain ⟨i, hi, rfl⟩ := List.mem_map.1 hx'
     obtain ⟨hi, hs⟩ := List.mem_filter.1 hi
     exact haddr inst hinst i (List.mem_range.1 hi) (by simpa using hs)
-  have e : (w.instances (memIndex N M hN hM prog hprog)).flatMap (Mem.entries M) =
-      ((w.instances (memIndex N M hN hM prog hprog)).flatMap (Mem.accesses M)).map Mem.entry := by
+  have e : (w.instances (memIndex (p := p) N M hN hM prog hprog)).flatMap (Mem.entries M) =
+      ((w.instances (memIndex (p := p) N M hN hM prog hprog)).flatMap (Mem.accesses M)).map Mem.entry := by
     rw [List.map_flatMap]; rfl
   rw [e, List.pairwise_map] at hclock
   have hp := (Fact.out : 2 ^ 36 < p)
   -- Mem's messages have distinct keys
-  have hram : ((((w.instances (memIndex N M hN hM prog hprog)).flatMap (Mem.accesses M)).map
+  have hram : ((((w.instances (memIndex (p := p) N M hN hM prog hprog)).flatMap (Mem.accesses M)).map
       fun x => accessMsg (toBytes x)).map leafKey).Nodup := by
     rw [List.Nodup, List.map_map, List.pairwise_map]
     refine hclock.imp_of_mem fun {x y} hx hy hxy hk => ?_
@@ -625,7 +625,7 @@ theorem ziskSystem_memKeys (hpM : M * 2 ^ 39 + 2 ^ 40 < p)
         omega
     exact hxy ha' hs
   -- InputData's are reads
-  have hin : ((((w.instances (inputDataIndex N M hN hM prog hprog)).flatMap
+  have hin : ((((w.instances (inputDataIndex (p := p) N M hN hM prog hprog)).flatMap
       (InputData.accesses M)).map fun x => accessMsg (toBytes x)).filter
         fun ℓ => ℓ[0]! = (MEMORY_STORE_OP : ZMod p)) = [] := by
     rw [List.filter_eq_nil_iff]
@@ -636,7 +636,7 @@ theorem ziskSystem_memKeys (hpM : M * 2 ^ 39 + 2 ^ 40 < p)
     simp only [accessMsg, toBytes, InputData.access, Bool.false_eq_true, ↓reduceIte] at hs
     exact load_ne_store (p := p) (by omega) (by simpa using hs)
   -- RomData's are initializations and loads
-  have hrd : (((w.instances (romDataIndex N M hN hM prog hprog)).flatMap (RomData.msgs M)).filter
+  have hrd : (((w.instances (romDataIndex (p := p) N M hN hM prog hprog)).flatMap (RomData.msgs M)).filter
       fun ℓ => ℓ[0]! = (MEMORY_STORE_OP : ZMod p)) = [] := by
     rw [List.filter_eq_nil_iff]
     intro ℓ hℓ hs

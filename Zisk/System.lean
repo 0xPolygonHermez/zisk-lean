@@ -33,7 +33,8 @@ Over `ZMod p` for a prime `p > 2³⁶`, the system is:
 * The binary table, on the binary table bus, and the binary extension table, on its own.
 * The arithmetic table, the combinations of flags of each multiplication and division, on its bus,
   and the arithmetic range table, the ranges of Arith's chunks and carries, on its own.
-* The ROM of a program, its instructions at their addresses, on the ROM bus.
+* The ROM of a program, its instructions at their addresses, on the ROM bus; it also writes the
+  program's data into memory, on the memory bus.
 * `BinaryAdd`, which proves `OP_ADD` operations on the operation bus.
 * `Binary`, which proves the 64-bit operations of the binary table (`aluOps`: additions and
   subtractions, comparisons, minimums and maximums, bitwise operations, `SH*ADD`, `BREV8`, …) and
@@ -58,6 +59,9 @@ Over `ZMod p` for a prime `p > 2³⁶`, the system is:
 * `InputData`, with `M` rows per instance, which proves the reads of the run's input on the memory
   bus, as a list sorted by address, the first read of each address free and the others repeating it,
   in segments chained on the same continuation bus, apart from the RAM's by their `base_address`.
+* `RomData`, with `M` rows per instance, which proves the reads of the program's read-only data on
+  the memory bus, each address's value set by an initialization that only the ROM pulls, in segments
+  chained on a continuation bus of their own.
 * `MemAlignByte`, which proves Main's accesses of one byte from the words that hold them, and
   `MemAlign`, with its ROM, which proves accesses of 1, 2, 4 or 8 bytes at any byte, from the one or
   two words they touch. Both relay on the memory bus: each op pushes an access and pulls the words
@@ -68,14 +72,18 @@ Over `ZMod p` for a prime `p > 2³⁶`, the system is:
 * Two global terms on the memory continuation bus, one per region,
   `[base_address, 0, 1, internal_base_address, 0, 0, 0]`: the RAM's log starts empty, and the
   input's reads start at its first word, whose value is 0.
+* One global term on RomData's continuation bus, `[0, 1, 0, 0, 0]`: where its segments start.
+* One global term per register `r1` to `r39` on the memory bus, `[MEMORY_REG_OP, r, 0, 8, 0, 0]`:
+  the register holds 0 at step 0, where its chain of accesses starts.
 * One global term per public output on the operation bus, `[OP_PUBOUT, i, 0, output_i, output_i]`:
   a `PUBOUT` to index `i` may only write the public output `i`, the public inputs `2i`, `2i + 1`.
 
 The prover may use any number of instances of every AIR, tables included, and soundness holds
 whatever their numbers. For most AIRs that changes nothing: more instances only add more true
-messages. For Main, Mem and InputData it matters, since each instance is one segment, and the
-segments must chain into one. The memory and continuation buses carry no predicate: they
-are the system's counted buses. Main, Mem and InputData declare what they push and pull there, and System
+messages. For Main, Mem, InputData and RomData it matters, since each instance is one segment, and
+the segments of each must chain into one. The memory and continuation buses carry no predicate: they
+are the system's counted buses. The AIRs that use them (Main, the ROM, the memories, MemAlignByte
+and MemAlign) declare what they push and pull there, and System
 Soundness gives that, on each, the messages pushed are the messages pulled, up to order
 (`ziskSystem_matched`). What that means for the segments and the run is in `Zisk.Segments`,
 `Zisk.MemoryBus` and `Zisk.Correct`.
@@ -329,7 +337,7 @@ lemma arithRanks_ziskRank : ArithRanks (ziskRank (p := p)) := by
 
 /-- The entire ZisK system. -/
 def ziskSystem (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
-    (hprog : prog.Valid p) : FormalSystem (ZMod p) where
+    (hprog : prog.Valid) : FormalSystem (ZMod p) where
   channels := channels prog
   rank := ziskRank
   commitment := prog.romCommitment
@@ -498,75 +506,75 @@ def ziskSystem (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
 
 /-- **One system for every program.** The system the verifier checks does not depend on the
 program. -/
-theorem ziskSystem_system (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog prog' : Program) (hprog : prog.Valid p)
-    (hprog' : prog'.Valid p) :
-    (ziskSystem (p := p) N M hN hM prog hprog).system = (ziskSystem N M hN hM prog' hprog').system :=
+theorem ziskSystem_system (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog prog' : Program) (hprog : prog.Valid)
+    (hprog' : prog'.Valid) :
+    (ziskSystem (p := p) N M hN hM prog hprog).system = (ziskSystem (p := p) N M hN hM prog' hprog').system :=
   rfl
 
 /-- Mem is the sixteenth AIR. -/
-def memIndex (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program) (hprog : prog.Valid p) :
+def memIndex (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program) (hprog : prog.Valid) :
     Fin (ziskSystem (p := p) N M hN hM prog hprog).system.airs.length :=
   ⟨15, by simp [FormalSystem.system, ziskSystem]⟩
 
 /-- Main is the seventeenth AIR. -/
-def mainIndex (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program) (hprog : prog.Valid p) :
+def mainIndex (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program) (hprog : prog.Valid) :
     Fin (ziskSystem (p := p) N M hN hM prog hprog).system.airs.length :=
   ⟨16, by simp [FormalSystem.system, ziskSystem]⟩
 
 /-- MemAlignByte is the eighteenth AIR. -/
-def memAlignByteIndex (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program) (hprog : prog.Valid p) :
+def memAlignByteIndex (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program) (hprog : prog.Valid) :
     Fin (ziskSystem (p := p) N M hN hM prog hprog).system.airs.length :=
   ⟨17, by simp [FormalSystem.system, ziskSystem]⟩
 
 /-- MemAlign is the twentieth AIR. -/
-def memAlignIndex (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program) (hprog : prog.Valid p) :
+def memAlignIndex (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program) (hprog : prog.Valid) :
     Fin (ziskSystem (p := p) N M hN hM prog hprog).system.airs.length :=
   ⟨19, by simp [FormalSystem.system, ziskSystem]⟩
 
 /-- InputData is the twenty-first AIR. -/
-def inputDataIndex (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program) (hprog : prog.Valid p) :
+def inputDataIndex (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program) (hprog : prog.Valid) :
     Fin (ziskSystem (p := p) N M hN hM prog hprog).system.airs.length :=
   ⟨20, by simp [FormalSystem.system, ziskSystem]⟩
 
 /-- RomData is the last AIR. -/
-def romDataIndex (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program) (hprog : prog.Valid p) :
+def romDataIndex (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program) (hprog : prog.Valid) :
     Fin (ziskSystem (p := p) N M hN hM prog hprog).system.airs.length :=
   ⟨21, by simp [FormalSystem.system, ziskSystem]⟩
 
 /-- The ROM is the eleventh AIR. -/
-def romIndex (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program) (hprog : prog.Valid p) :
+def romIndex (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program) (hprog : prog.Valid) :
     Fin (ziskSystem (p := p) N M hN hM prog hprog).system.airs.length :=
   ⟨10, by simp [FormalSystem.system, ziskSystem]⟩
 
 section
-variable {N M : ℕ} {hN : 0 < N} {hM : 0 < M} {prog : Program} {hprog : prog.Valid p}
+variable {N M : ℕ} {hN : 0 < N} {hM : 0 < M} {prog : Program} {hprog : prog.Valid}
   {publics : ℕ → ZMod p}
   {w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p)}
 
 /-- In every accepted witness, every Main instance establishes `MainSpec`. -/
 theorem ziskSystem_main_spec (accepts :
     (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment) :
-    ∀ inst ∈ w.instances (mainIndex N M hN hM prog hprog), MainSpec N prog publics inst :=
+    ∀ inst ∈ w.instances (mainIndex (p := p) N M hN hM prog hprog), MainSpec N prog publics inst :=
   ((ziskSystem (p := p) N M hN hM prog hprog).soundness publics w
-    accepts).2.1 (mainIndex N M hN hM prog hprog)
+    accepts).2.1 (mainIndex (p := p) N M hN hM prog hprog)
 
 /-- In every accepted witness, every Mem instance establishes `MemBounds`, `MemRegion` and
 `MemLastStep`. -/
 theorem ziskSystem_mem_bounds (accepts :
     (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment) :
-    ∀ inst ∈ w.instances (memIndex N M hN hM prog hprog),
+    ∀ inst ∈ w.instances (memIndex (p := p) N M hN hM prog hprog),
       MemBounds M inst ∧ MemRegion M inst ∧ MemLastStep M inst :=
   ((ziskSystem (p := p) N M hN hM prog hprog).soundness publics w
-    accepts).2.1 (memIndex N M hN hM prog hprog)
+    accepts).2.1 (memIndex (p := p) N M hN hM prog hprog)
 
 /-- In every accepted witness, every InputData instance establishes `InputBounds` and
 `InputRegion`. -/
 theorem ziskSystem_input_bounds (accepts :
     (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment) :
-    ∀ inst ∈ w.instances (inputDataIndex N M hN hM prog hprog),
+    ∀ inst ∈ w.instances (inputDataIndex (p := p) N M hN hM prog hprog),
       InputBounds M inst ∧ InputRegion M inst :=
   ((ziskSystem (p := p) N M hN hM prog hprog).soundness publics w
-    accepts).2.1 (inputDataIndex N M hN hM prog hprog)
+    accepts).2.1 (inputDataIndex (p := p) N M hN hM prog hprog)
 
 /-- In every accepted witness, on every counted bus, the messages pushed are the messages pulled,
 up to order, as the AIRs' ledgers give them. -/
@@ -598,100 +606,100 @@ end
 /-- Mem's ledger: it counts the memory bus and its continuation bus, and pushes and pulls there
 what `Mem.pushes` and `Mem.pulls` say. -/
 lemma ziskSystem_formal_mem (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
-    (hprog : prog.Valid p) :
-    ((ziskSystem (p := p) N M hN hM prog hprog).formal (memIndex N M hN hM prog hprog)).ledger.buses =
+    (hprog : prog.Valid) :
+    ((ziskSystem (p := p) N M hN hM prog hprog).formal (memIndex (p := p) N M hN hM prog hprog)).ledger.buses =
       [MEMORY_BUS_ID, MEMORY_CONTINUATION_BUS_ID] ∧
-    ((ziskSystem (p := p) N M hN hM prog hprog).formal (memIndex N M hN hM prog hprog)).ledger.pushes =
+    ((ziskSystem (p := p) N M hN hM prog hprog).formal (memIndex (p := p) N M hN hM prog hprog)).ledger.pushes =
       Mem.pushes M ∧
-    ((ziskSystem (p := p) N M hN hM prog hprog).formal (memIndex N M hN hM prog hprog)).ledger.pulls =
+    ((ziskSystem (p := p) N M hN hM prog hprog).formal (memIndex (p := p) N M hN hM prog hprog)).ledger.pulls =
       Mem.pulls M :=
   ⟨rfl, rfl, rfl⟩
 
 /-- InputData's ledger: it counts the memory bus and the continuation bus, and pushes and pulls
 there what `InputData.pushes` and `InputData.pulls` say. -/
 lemma ziskSystem_formal_inputData (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
-    (hprog : prog.Valid p) :
+    (hprog : prog.Valid) :
     ((ziskSystem (p := p) N M hN hM prog hprog).formal
-        (inputDataIndex N M hN hM prog hprog)).ledger.buses =
+        (inputDataIndex (p := p) N M hN hM prog hprog)).ledger.buses =
       [MEMORY_BUS_ID, MEMORY_CONTINUATION_BUS_ID] ∧
     ((ziskSystem (p := p) N M hN hM prog hprog).formal
-        (inputDataIndex N M hN hM prog hprog)).ledger.pushes = InputData.pushes M ∧
+        (inputDataIndex (p := p) N M hN hM prog hprog)).ledger.pushes = InputData.pushes M ∧
     ((ziskSystem (p := p) N M hN hM prog hprog).formal
-        (inputDataIndex N M hN hM prog hprog)).ledger.pulls = InputData.pulls M :=
+        (inputDataIndex (p := p) N M hN hM prog hprog)).ledger.pulls = InputData.pulls M :=
   ⟨rfl, rfl, rfl⟩
 
 /-- RomData's ledger: it counts the memory bus and its continuation bus, and pushes and pulls
 there what `RomData.pushes` and `RomData.pulls` say. -/
 lemma ziskSystem_formal_romData (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
-    (hprog : prog.Valid p) :
+    (hprog : prog.Valid) :
     ((ziskSystem (p := p) N M hN hM prog hprog).formal
-        (romDataIndex N M hN hM prog hprog)).ledger.buses =
+        (romDataIndex (p := p) N M hN hM prog hprog)).ledger.buses =
       [MEMORY_BUS_ID, ROM_DATA_CONTINUATION_BUS_ID] ∧
     ((ziskSystem (p := p) N M hN hM prog hprog).formal
-        (romDataIndex N M hN hM prog hprog)).ledger.pushes = RomData.pushes M ∧
+        (romDataIndex (p := p) N M hN hM prog hprog)).ledger.pushes = RomData.pushes M ∧
     ((ziskSystem (p := p) N M hN hM prog hprog).formal
-        (romDataIndex N M hN hM prog hprog)).ledger.pulls = RomData.pulls M :=
+        (romDataIndex (p := p) N M hN hM prog hprog)).ledger.pulls = RomData.pulls M :=
   ⟨rfl, rfl, rfl⟩
 
 /-- The ROM's ledger: it counts the memory bus, where it pushes nothing and pulls the words of the
 program's data. -/
 lemma ziskSystem_formal_rom (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
-    (hprog : prog.Valid p) :
+    (hprog : prog.Valid) :
     ((ziskSystem (p := p) N M hN hM prog hprog).formal
-        (romIndex N M hN hM prog hprog)).ledger.buses = [MEMORY_BUS_ID] ∧
+        (romIndex (p := p) N M hN hM prog hprog)).ledger.buses = [MEMORY_BUS_ID] ∧
     ((ziskSystem (p := p) N M hN hM prog hprog).formal
-        (romIndex N M hN hM prog hprog)).ledger.pushes = (fun _ _ _ => []) ∧
+        (romIndex (p := p) N M hN hM prog hprog)).ledger.pushes = (fun _ _ _ => []) ∧
     ((ziskSystem (p := p) N M hN hM prog hprog).formal
-        (romIndex N M hN hM prog hprog)).ledger.pulls = (fun _ _ _ => prog.dataMsgs) :=
+        (romIndex (p := p) N M hN hM prog hprog)).ledger.pulls = (fun _ _ _ => prog.dataMsgs) :=
   ⟨rfl, rfl, rfl⟩
 
 /-- Main's ledger: it counts its continuation bus and the memory bus, and pushes and pulls there
 what `Main.pushes` and `Main.pulls` say. -/
 lemma ziskSystem_formal_main (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
-    (hprog : prog.Valid p) :
-    ((ziskSystem (p := p) N M hN hM prog hprog).formal (mainIndex N M hN hM prog hprog)).ledger.buses =
+    (hprog : prog.Valid) :
+    ((ziskSystem (p := p) N M hN hM prog hprog).formal (mainIndex (p := p) N M hN hM prog hprog)).ledger.buses =
       [MAIN_CONTINUATION_BUS_ID, MEMORY_BUS_ID] ∧
-    ((ziskSystem (p := p) N M hN hM prog hprog).formal (mainIndex N M hN hM prog hprog)).ledger.pushes =
+    ((ziskSystem (p := p) N M hN hM prog hprog).formal (mainIndex (p := p) N M hN hM prog hprog)).ledger.pushes =
       Main.pushes N ∧
-    ((ziskSystem (p := p) N M hN hM prog hprog).formal (mainIndex N M hN hM prog hprog)).ledger.pulls =
+    ((ziskSystem (p := p) N M hN hM prog hprog).formal (mainIndex (p := p) N M hN hM prog hprog)).ledger.pulls =
       Main.pulls N :=
   ⟨rfl, rfl, rfl⟩
 
 /-- MemAlignByte's ledger: it counts the memory bus, and pushes and pulls there what
 `MemAlignByte.pushes` and `MemAlignByte.pulls` say. -/
 lemma ziskSystem_formal_memAlignByte (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
-    (hprog : prog.Valid p) :
+    (hprog : prog.Valid) :
     ((ziskSystem (p := p) N M hN hM prog hprog).formal
-        (memAlignByteIndex N M hN hM prog hprog)).ledger.buses = [MEMORY_BUS_ID] ∧
+        (memAlignByteIndex (p := p) N M hN hM prog hprog)).ledger.buses = [MEMORY_BUS_ID] ∧
     ((ziskSystem (p := p) N M hN hM prog hprog).formal
-        (memAlignByteIndex N M hN hM prog hprog)).ledger.pushes =
+        (memAlignByteIndex (p := p) N M hN hM prog hprog)).ledger.pushes =
       (fun bus _ => MemAlignByte.pushes bus) ∧
     ((ziskSystem (p := p) N M hN hM prog hprog).formal
-        (memAlignByteIndex N M hN hM prog hprog)).ledger.pulls =
+        (memAlignByteIndex (p := p) N M hN hM prog hprog)).ledger.pulls =
       (fun bus _ => MemAlignByte.pulls bus) :=
   ⟨rfl, rfl, rfl⟩
 
 /-- MemAlign's ledger: it counts the memory bus, and pushes and pulls there what
 `MemAlign.pushes` and `MemAlign.pulls` say. -/
 lemma ziskSystem_formal_memAlign (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
-    (hprog : prog.Valid p) :
+    (hprog : prog.Valid) :
     ((ziskSystem (p := p) N M hN hM prog hprog).formal
-        (memAlignIndex N M hN hM prog hprog)).ledger.buses = [MEMORY_BUS_ID] ∧
+        (memAlignIndex (p := p) N M hN hM prog hprog)).ledger.buses = [MEMORY_BUS_ID] ∧
     ((ziskSystem (p := p) N M hN hM prog hprog).formal
-        (memAlignIndex N M hN hM prog hprog)).ledger.pushes =
+        (memAlignIndex (p := p) N M hN hM prog hprog)).ledger.pushes =
       MemAlign.pushes ∧
     ((ziskSystem (p := p) N M hN hM prog hprog).formal
-        (memAlignIndex N M hN hM prog hprog)).ledger.pulls =
+        (memAlignIndex (p := p) N M hN hM prog hprog)).ledger.pulls =
       MemAlign.pulls :=
   ⟨rfl, rfl, rfl⟩
 
 /-- Only Mem, Main, MemAlignByte, MemAlign, InputData, the ROM and RomData count buses. -/
 lemma ziskSystem_countedBuses_other (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
-    (hprog : prog.Valid p) (k : Fin (ziskSystem (p := p) N M hN hM prog hprog).system.airs.length)
-    (hk : k ≠ memIndex N M hN hM prog hprog) (hk' : k ≠ mainIndex N M hN hM prog hprog)
-    (hk'' : k ≠ memAlignByteIndex N M hN hM prog hprog) (hk''' : k ≠ memAlignIndex N M hN hM prog hprog)
-    (hk4 : k ≠ inputDataIndex N M hN hM prog hprog) (hk5 : k ≠ romIndex N M hN hM prog hprog)
-    (hk6 : k ≠ romDataIndex N M hN hM prog hprog) :
+    (hprog : prog.Valid) (k : Fin (ziskSystem (p := p) N M hN hM prog hprog).system.airs.length)
+    (hk : k ≠ memIndex (p := p) N M hN hM prog hprog) (hk' : k ≠ mainIndex (p := p) N M hN hM prog hprog)
+    (hk'' : k ≠ memAlignByteIndex (p := p) N M hN hM prog hprog) (hk''' : k ≠ memAlignIndex (p := p) N M hN hM prog hprog)
+    (hk4 : k ≠ inputDataIndex (p := p) N M hN hM prog hprog) (hk5 : k ≠ romIndex (p := p) N M hN hM prog hprog)
+    (hk6 : k ≠ romDataIndex (p := p) N M hN hM prog hprog) :
     ((ziskSystem (p := p) N M hN hM prog hprog).formal k).ledger.buses = [] := by
   obtain ⟨k, hk9⟩ := k
   have hk9 : k < 22 := by simpa [FormalSystem.system, ziskSystem] using hk9
@@ -709,40 +717,40 @@ lemma ziskSystem_countedBuses_other (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog 
 /-- By their ledgers, the AIRs other than Mem, Main, MemAlignByte, MemAlign, InputData, the ROM and
 RomData push and pull nothing; each of those nothing off the buses it counts. -/
 lemma ziskSystem_ledger_eq_nil (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
-    (hprog : prog.Valid p)
+    (hprog : prog.Valid)
     (k : Fin (ziskSystem (p := p) N M hN hM prog hprog).system.airs.length) {bus : ℕ}
-    (hmem : k = memIndex N M hN hM prog hprog → bus ∉ [MEMORY_BUS_ID, MEMORY_CONTINUATION_BUS_ID])
-    (hmain : k = mainIndex N M hN hM prog hprog → bus ∉ [MAIN_CONTINUATION_BUS_ID, MEMORY_BUS_ID])
-    (hbyte : k = memAlignByteIndex N M hN hM prog hprog → bus ∉ [MEMORY_BUS_ID])
-    (halign : k = memAlignIndex N M hN hM prog hprog → bus ∉ [MEMORY_BUS_ID])
-    (hinput : k = inputDataIndex N M hN hM prog hprog →
+    (hmem : k = memIndex (p := p) N M hN hM prog hprog → bus ∉ [MEMORY_BUS_ID, MEMORY_CONTINUATION_BUS_ID])
+    (hmain : k = mainIndex (p := p) N M hN hM prog hprog → bus ∉ [MAIN_CONTINUATION_BUS_ID, MEMORY_BUS_ID])
+    (hbyte : k = memAlignByteIndex (p := p) N M hN hM prog hprog → bus ∉ [MEMORY_BUS_ID])
+    (halign : k = memAlignIndex (p := p) N M hN hM prog hprog → bus ∉ [MEMORY_BUS_ID])
+    (hinput : k = inputDataIndex (p := p) N M hN hM prog hprog →
       bus ∉ [MEMORY_BUS_ID, MEMORY_CONTINUATION_BUS_ID])
-    (hrom : k = romIndex N M hN hM prog hprog → bus ∉ [MEMORY_BUS_ID])
-    (hromData : k = romDataIndex N M hN hM prog hprog →
+    (hrom : k = romIndex (p := p) N M hN hM prog hprog → bus ∉ [MEMORY_BUS_ID])
+    (hromData : k = romDataIndex (p := p) N M hN hM prog hprog →
       bus ∉ [MEMORY_BUS_ID, ROM_DATA_CONTINUATION_BUS_ID])
     (publics : ℕ → ZMod p) (inst : Instance (ZMod p)) :
     ((ziskSystem (p := p) N M hN hM prog hprog).formal k).ledgerPushes bus publics inst = [] ∧
       ((ziskSystem (p := p) N M hN hM prog hprog).formal k).ledgerPulls bus publics inst = [] := by
   have h : bus ∉ ((ziskSystem (p := p) N M hN hM prog hprog).formal k).ledger.buses := by
-    by_cases hk : k = memIndex N M hN hM prog hprog
+    by_cases hk : k = memIndex (p := p) N M hN hM prog hprog
     · rw [hk, (ziskSystem_formal_mem N M hN hM prog hprog).1]
       exact hmem hk
-    by_cases hk' : k = mainIndex N M hN hM prog hprog
+    by_cases hk' : k = mainIndex (p := p) N M hN hM prog hprog
     · rw [hk', (ziskSystem_formal_main N M hN hM prog hprog).1]
       exact hmain hk'
-    by_cases hk'' : k = memAlignByteIndex N M hN hM prog hprog
+    by_cases hk'' : k = memAlignByteIndex (p := p) N M hN hM prog hprog
     · rw [hk'', (ziskSystem_formal_memAlignByte N M hN hM prog hprog).1]
       exact hbyte hk''
-    by_cases hk''' : k = memAlignIndex N M hN hM prog hprog
+    by_cases hk''' : k = memAlignIndex (p := p) N M hN hM prog hprog
     · rw [hk''', (ziskSystem_formal_memAlign N M hN hM prog hprog).1]
       exact halign hk'''
-    by_cases hk4 : k = inputDataIndex N M hN hM prog hprog
+    by_cases hk4 : k = inputDataIndex (p := p) N M hN hM prog hprog
     · rw [hk4, (ziskSystem_formal_inputData N M hN hM prog hprog).1]
       exact hinput hk4
-    by_cases hk5 : k = romIndex N M hN hM prog hprog
+    by_cases hk5 : k = romIndex (p := p) N M hN hM prog hprog
     · rw [hk5, (ziskSystem_formal_rom N M hN hM prog hprog).1]
       exact hrom hk5
-    by_cases hk6 : k = romDataIndex N M hN hM prog hprog
+    by_cases hk6 : k = romDataIndex (p := p) N M hN hM prog hprog
     · rw [hk6, (ziskSystem_formal_romData N M hN hM prog hprog).1]
       exact hromData hk6
     rw [ziskSystem_countedBuses_other N M hN hM prog hprog k hk hk' hk'' hk''' hk4 hk5 hk6]
@@ -770,7 +778,7 @@ lemma publicOutputTerm_msg_inj (publics : ℕ → ZMod p) {i j : ℕ} (hi : i < 
 /-- On the operation bus, the global terms carry the message of public output `i` once: its own
 term pushes it, and no other global term carries it. -/
 lemma globalBalance_publicOutput (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
-    (hprog : prog.Valid p)
+    (hprog : prog.Valid)
     (publics : ℕ → ZMod p) {i : ℕ} (hi : i < NUM_PUBLIC_OUTPUTS) :
     balanceOf (((ziskSystem (p := p) N M hN hM prog hprog).system.globalInteractions
         publics).filter (·.busId = OPERATION_BUS_ID))
@@ -811,11 +819,11 @@ The global term of output `i` pushes it once on the operation bus, so for the bu
 something else must carry the same message. It can only be a Main row that runs a `PUBOUT`.
 `Zisk.Correct` places that row in the run. -/
 theorem ziskSystem_outputs_pulled (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
-    (hprog : prog.Valid p)
+    (hprog : prog.Valid)
     (publics : ℕ → ZMod p) (w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p))
     (accepts :
       (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment) :
-    ∀ i < NUM_PUBLIC_OUTPUTS, ∃ inst ∈ w.instances (mainIndex N M hN hM prog hprog), ∃ j < N,
+    ∀ i < NUM_PUBLIC_OUTPUTS, ∃ inst ∈ w.instances (mainIndex (p := p) N M hN hM prog hprog), ∃ j < N,
       extVal inst j = 1 ∧ opVal inst j = (OP_PUBOUT : ZMod p) ∧
       limbs (aVal inst j 0) (aVal inst j 1) = i ∧
       limbs (bVal inst j 0) (bVal inst j 1) = publicOutput publics i := by
@@ -1041,20 +1049,20 @@ open Main in
 /-- **The ROM is there.** In an accepted proof with a Main instance of rows, the ROM has an
 instance: Main looks up its instructions on the ROM bus, and only the ROM answers there. -/
 theorem ziskSystem_rom_instance (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (prog : Program)
-    (hprog : prog.Valid p) (publics : ℕ → ZMod p)
+    (hprog : prog.Valid) (publics : ℕ → ZMod p)
     (w : (ziskSystem (p := p) N M hN hM prog hprog).system.Witness (ZMod p))
     (accepts :
       (ziskSystem (p := p) N M hN hM prog hprog).system.Accepts publics w prog.romCommitment)
-    {inst : Instance (ZMod p)} (hinst : inst ∈ w.instances (mainIndex N M hN hM prog hprog)) :
-    ∃ r, r ∈ w.instances (romIndex N M hN hM prog hprog) := by
+    {inst : Instance (ZMod p)} (hinst : inst ∈ w.instances (mainIndex (p := p) N M hN hM prog hprog)) :
+    ∃ r, r ∈ w.instances (romIndex (p := p) N M hN hM prog hprog) := by
   have hp := (Fact.out : 2 ^ 36 < p)
   -- the lookup of Main's first row: a pull on the ROM bus
   set x := readRom.eval ((mainAir N).env publics inst) 0 with hxdef
   have hxm : x.mult = -1 := by simp [hxdef, BusTerm.eval, readRom, romLookup, BusKind.sign]
   have hxb : x.busId = ROM_BUS_ID := rfl
-  have hxi : x ∈ ((ziskSystem (p := p) N M hN hM prog hprog).system.airs[mainIndex N M hN hM prog
+  have hxi : x ∈ ((ziskSystem (p := p) N M hN hM prog hprog).system.airs[mainIndex (p := p) N M hN hM prog
       hprog]).interactions publics inst := by
-    rw [show (ziskSystem (p := p) N M hN hM prog hprog).system.airs[mainIndex N M hN hM prog hprog] =
+    rw [show (ziskSystem (p := p) N M hN hM prog hprog).system.airs[mainIndex (p := p) N M hN hM prog hprog] =
       mainAir N by simp [FormalSystem.system, ziskSystem, mainFormal, mainIndex]]
     rw [Air.interactions, List.mem_append]
     left

@@ -6,10 +6,11 @@ import Zisk.RiscV.Sail.Decode
 # The Relation of a RISC-V Run to ZisK's
 
 How a state of the RISC-V machine and one of ZisK's run are related (`Related`), what the machine
-keeps along a run (`RvInv`), what the theorem assumes a program does not do (`Breaks`), and what it
-assumes of ZisK's run (`InRegionsUntil`), with the facts about them that are proved. What a RISC-V
-program is, and what it means for a ZisK program to be its transpilation, is in
-`Zisk/RiscV/Transpiler/Program.lean`.
+keeps along a run (`RvInv`), what the theorem assumes a program does not do (`Breaks`), and what the
+simulation needs of ZisK's run, that its accesses stay in its regions (`InRegionsUntil`), which
+holds as no step of it fails (`inRegionsUntil_of_noFail`), with the facts about them that are
+proved. What a RISC-V program is, and what it means for a ZisK program to be its transpilation, is
+in `Zisk/RiscV/Transpiler/Program.lean`.
 -/
 
 open PilLean
@@ -18,21 +19,13 @@ namespace Zisk.RiscV
 
 /-! ## The Relation -/
 
-/-- Whether the byte at `a` is in one of ZisK's regions. -/
-def InRegions (a : ℕ) : Prop :=
-  (INPUT_ADDR ≤ a ∧ a < INPUT_ADDR + INPUT_WINDOW_SIZE) ∨
-    (ROM_ADDR ≤ a ∧ a < ROM_ADDR + ROM_SIZE) ∨ (RAM_ADDR ≤ a ∧ a < RAM_ADDR + RAM_WINDOW_SIZE)
-
-/-- Whether the byte at `a` is in ZisK's RAM, the one region it writes. -/
-def InRam (a : ℕ) : Prop := RAM_ADDR ≤ a ∧ a < RAM_ADDR + RAM_WINDOW_SIZE
-
 /-- Whether the byte at `a` is in ZisK's system area. -/
 def InSystemArea (a : ℕ) : Prop := SYS_ADDR ≤ a ∧ a < OUTPUT_ADDR
 
 /-- The machine's state `s` and ZisK's state `z` are related. -/
-structure Related {p : ℕ} (s : RvState) (z : State p) : Prop where
+structure Related (s : RvState) (z : State) : Prop where
   /-- The same pc. -/
-  pc : (s.regs .PC).toNat = z.pc.val
+  pc : ((s.regs .PC).toNat : ℤ) = z.pc
   /-- The same general registers. -/
   regs : ∀ i, 1 ≤ i → i < 32 → (s.x i).toNat = z.regs i
   /-- The same bytes in the regions, but the system area. -/
@@ -89,47 +82,36 @@ def fiOf (zfree : ℕ → ℕ × ℕ) (t : ℕ) : BitVec 64 := BitVec.ofNat 64 (
 
 /-- ZisK's run reaches `END_PC_ADDR` within `k` steps after step `t`, having published, as public
 output `i`, the word at `OUTPUT_ADDR + 8 i` of its memory at step `t`. -/
-def PublishesFrom {p : ℕ} (prog : Program) (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ) (t : ℕ) : Prop :=
-  ∃ k, (State.run (p := p) prog input free (t + k)).pc = (END_PC_ADDR : ZMod p) ∧
-    ∀ i < NUM_PUBLIC_OUTPUTS, ∃ j < k, WritesOutput (p := p) prog input free (t + j) i
-      (loadN (State.run (p := p) prog input free t).mem (OUTPUT_ADDR + 8 * i) 8)
-
-/-- The memory writes of the ZisK instruction `ins` from the state `z`, with the free values `f`,
-each as its address and its width: none, or its store. -/
-def zStores {p : ℕ} (ins : Instr) (z : State p) (f : ℕ × ℕ) : List (ℕ × ℕ) :=
-  let a := ins.srcA z.c (withFree z.mem f.1) z.regs
-  if ins.storeMem then [(ins.storeOffset, 8)]
-    else if ins.storeInd then [(indAddr a ins.storeIndOffset, ins.indWidth)] else []
-
-/-- The memory accesses of the ZisK instruction `ins` from the state `z`, with the free values `f`,
-each as its address and its width: its reads, then its store. -/
-def zAccesses {p : ℕ} (ins : Instr) (z : State p) (f : ℕ × ℕ) : List (ℕ × ℕ) :=
-  let a := ins.srcA z.c (withFree z.mem f.1) z.regs
-  (if !ins.aSrcImm && ins.aSrcMem then [(ins.aImm, 8)] else []) ++
-  (if !ins.bSrcImm && ins.bSrcMem then [(ins.bImm, 8)] else []) ++
-  (if !ins.bSrcImm && !ins.bSrcMem && !ins.bSrcReg && ins.bSrcInd then
-    [(indAddr a ins.bIndOffset, ins.indWidth)] else []) ++
-  zStores ins z f
+def PublishesFrom (prog : Program) (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ) (t : ℕ) : Prop :=
+  ∃ k, (State.run prog input free (t + k)).pc = (END_PC_ADDR : ℤ) ∧
+    ∀ i < NUM_PUBLIC_OUTPUTS, ∃ j < k, WritesOutput prog input free (t + j) i
+      (loadN (State.run prog input free t).mem (OUTPUT_ADDR + 8 * i) 8)
 
 /-- ZisK's run of `prog`, in its first `n` steps, accesses no memory outside its regions, and writes
 none outside its RAM: the ROM and the input are read-only. -/
-def InRegionsUntil {p : ℕ} (prog : Program) (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ) (n : ℕ) : Prop :=
+def InRegionsUntil (prog : Program) (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ) (n : ℕ) : Prop :=
   ∀ k < n,
-    (∀ e ∈ zAccesses (prog.at (State.run (p := p) prog input free k).pc)
-      (State.run (p := p) prog input free k) (free k), ∀ i < e.2, InRegions (e.1 + i)) ∧
-    (∀ e ∈ zStores (prog.at (State.run (p := p) prog input free k).pc)
-      (State.run (p := p) prog input free k) (free k), ∀ i < e.2, InRam (e.1 + i))
+    (∀ e ∈ Instr.accesses (prog.at (State.run prog input free k).pc)
+      (State.run prog input free k) (free k), ∀ i < e.2, InRegions (e.1 + i)) ∧
+    (∀ e ∈ Instr.writes (prog.at (State.run prog input free k).pc)
+      (State.run prog input free k) (free k), ∀ i < e.2, InRam (e.1 + i))
 
-/-- ZisK's run of `prog`, in its first `n` steps, makes its computed jumps from a result below
-`2³²`, and lands below `2³²`. -/
-def JumpsUntil {p : ℕ} (prog : Program) (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ) (n : ℕ) : Prop :=
-  ∀ k < n, ((prog.at (State.run (p := p) prog input free k).pc).setPc = true →
-      (State.run (p := p) prog input free (k + 1)).c < 2 ^ 32) ∧
-    (State.run (p := p) prog input free (k + 1)).pc.val < 2 ^ 32
+/-- A run none of whose first `n` steps fails accesses no memory outside its regions in those
+steps, and writes none outside its RAM. -/
+lemma inRegionsUntil_of_noFail {prog : Program} {input : ℕ → ℕ} {free : ℕ → ℕ × ℕ} {n : ℕ}
+    (h : NoFail n prog input free) : InRegionsUntil prog input free n := by
+  intro k hk
+  have := h k hk
+  simp only [State.Fails, State.Halts, State.AccessFault, State.WriteFault, not_or, not_exists,
+    not_and, not_not] at this
+  exact ⟨fun e he i hi => this.2.1 e he i hi, fun e he i hi => this.2.2 e he i hi⟩
+
+/-- ZisK's run of `prog`, at each of its first `n` steps, lands at an address between 0 and
+`2³²`. -/
+def JumpsUntil (prog : Program) (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ) (n : ℕ) : Prop :=
+  ∀ k < n, 0 ≤ (State.run prog input free (k + 1)).pc ∧ (State.run prog input free (k + 1)).pc < 2 ^ 32
 
 /-! ## The Lemmas -/
-
-variable {p : ℕ} [Fact p.Prime]
 
 /-- Along a run of `P`, the word at the pc is `P`'s instruction there. -/
 lemma RvInv.word {P : RvProgram} {s : RvState} (hinv : RvInv P s) {w : ℕ}
@@ -154,45 +136,37 @@ lemma RvInv.word {P : RvProgram} {s : RvState} (hinv : RvInv P s) {w : ℕ}
   exact Nat.mod_eq_of_lt (by omega)
 
 /-- **ZisK's jumps.** A run of the transpilation of `P` that reaches `END_PC_ADDR` at step `n`
-without failing, as `ziskSystem_run` gives, makes every computed jump from a result below `2³²` and
-lands below `2³²`, at any number of steps: up to `n`, at the program's addresses, as it runs no
+without failing, as `ziskSystem_run` gives, lands at an address between 0 and
+`2³²`, at any number of steps: up to `n`, at the program's addresses, as it runs no
 fallback; from `n` on, it stays at `END_PC_ADDR`, whose instruction does not jump. -/
 theorem jumpsUntil_of_run {P : RvProgram} {prog : Program} (htr : Translates P prog)
-    (hp : 2 ^ 36 < p) {input : ℕ → ℕ} {free : ℕ → ℕ × ℕ} {n : ℕ}
-    (hend : (State.run (p := p) prog input free n).pc = (END_PC_ADDR : ZMod p))
-    (hnf : NoFail (p := p) prog input free n) (m : ℕ) : JumpsUntil (p := p) prog input free m := by
-  have haddr : ∀ r < prog.size, prog.addr r < p :=
-    fun r hr => lt_trans (htr.addrs r hr) (by omega)
-  have hat := (htr.hasBios hp haddr).at_end
+    {input : ℕ → ℕ} {free : ℕ → ℕ × ℕ} {n : ℕ}
+    (hend : (State.run prog input free n).pc = (END_PC_ADDR : ℤ))
+    (hnf : NoFail n prog input free) (m : ℕ) : JumpsUntil prog input free m := by
   -- from `n` on, the run stays at `END_PC_ADDR`
-  have hstay := bios_end (htr.hasBios hp haddr) hend
-  have hendv : ((END_PC_ADDR : ℕ) : ZMod p).val < 2 ^ 32 := by
-    rw [ZMod.val_natCast, Nat.mod_eq_of_lt (by unfold END_PC_ADDR; omega)]
+  have hstay := bios_end htr.hasBios hend
+  have hendv : 0 ≤ ((END_PC_ADDR : ℕ) : ℤ) ∧ ((END_PC_ADDR : ℕ) : ℤ) < 2 ^ 32 := by
     unfold END_PC_ADDR; norm_num
   intro k _
   by_cases hk : k < n
-  -- before `n`: the jumps are from results below `2³²`, to the program's addresses or the end
-  · refine ⟨fun h => Nat.lt_of_not_le fun hge => hnf k hk (.inr ⟨h, hge⟩), ?_⟩
-    by_cases hk1 : k + 1 < n
+  -- before `n`: at the program's addresses, or the end
+  · by_cases hk1 : k + 1 < n
     · obtain ⟨r, hr, e⟩ := prog.addr_of_halts_false
         (Bool.eq_false_iff.2 fun h => hnf (k + 1) hk1 (.inl h))
-      rw [← e, ZMod.val_natCast, Nat.mod_eq_of_lt (haddr r hr)]
-      exact htr.addrs r hr
+      rw [← e]
+      exact ⟨by positivity, by exact_mod_cast htr.addrs r hr⟩
     · rw [show k + 1 = n + 0 by omega, hstay]
       exact hendv
-  -- from `n` on: at the end, which does not jump
+  -- from `n` on: at the end
   · obtain ⟨j, rfl⟩ : ∃ j, k = n + j := ⟨k - n, by omega⟩
-    refine ⟨fun h => ?_, ?_⟩
-    · rw [hstay, hat] at h
-      simp [mk] at h
-    · rw [show n + j + 1 = n + (j + 1) by ring, hstay]
-      exact hendv
+    rw [show n + j + 1 = n + (j + 1) by ring, hstay]
+    exact hendv
 
 /-- Returning to the BIOS, ZisK's run publishes the output and ends. -/
-lemma publishesFrom_of_return {prog : Program} {entry : ℕ} (hb : prog.HasBios p entry)
+lemma publishesFrom_of_return {prog : Program} {entry : ℕ} (hb : prog.HasBios entry)
     {input : ℕ → ℕ} {free : ℕ → ℕ × ℕ} {t : ℕ}
-    (ht : (State.run prog input free t).pc = (BIOS_RETURN_ADDR : ZMod p)) :
-    PublishesFrom (p := p) prog input free t :=
+    (ht : (State.run prog input free t).pc = (BIOS_RETURN_ADDR : ℤ)) :
+    PublishesFrom prog input free t :=
   ⟨165, (bios_output hb ht).1, fun i hi => ⟨5 + 5 * i, by simp [NUM_PUBLIC_OUTPUTS] at hi; omega,
     by rw [← add_assoc]; exact (bios_output hb ht).2 i hi⟩⟩
 

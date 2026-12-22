@@ -1,5 +1,5 @@
 import Zisk.RiscV.Decode
-import Zisk.ISA.Builder
+import Zisk.ISA.Bios
 
 /-!
 # The Transpiler
@@ -55,75 +55,75 @@ section Translations
 variable (w : ℕ)
 
 /-- A register-register operation. -/
-def registerOp (op : ℕ) : Instr := mk op (regA (rs1 w)) (regB (rs2 w)) (regDst (rd w)) 4 4
+def registerOp (op : ℕ) : Instr := instr op (regA (rs1 w)) (regB (rs2 w)) (regDst (rd w)) 4 4
 
 /-- A register-immediate operation. -/
 def immediateOp (op : ℕ) (imm : ℤ) : Instr :=
-  mk op (regA (rs1 w)) (.imm (u64 imm)) (regDst (rd w)) 4 4
+  instr op (regA (rs1 w)) (.imm (u64 imm)) (regDst (rd w)) 4 4
 
 /-- An operation on one register. -/
-def singleSourceOp (op : ℕ) : Instr := mk op (.imm 0) (regB (rs1 w)) (regDst (rd w)) 4 4
+def singleSourceOp (op : ℕ) : Instr := instr op (.imm 0) (regB (rs1 w)) (regDst (rd w)) 4 4
 
 /-- `zext.h`: the low 16 bits of `rs1`. -/
-def zeroExtendH : Instr := mk OP_AND (regA (rs1 w)) (.imm 0xFFFF) (regDst (rd w)) 4 4
+def zeroExtendH : Instr := instr OP_AND (regA (rs1 w)) (.imm 0xFFFF) (regDst (rd w)) 4 4
 
 /-- The first step of the `.uw` operations, which take `rs1` zero-extended from 32 bits. -/
 def zextRs1 (j : ℤ) : Instr :=
-  mk OP_AND (regA (rs1 w)) (.imm 0xFFFFFFFF) (.reg SCRATCH_REG) j j
+  instr OP_AND (regA (rs1 w)) (.imm 0xFFFFFFFF) (.reg SCRATCH_REG) j j
 
 /-- The second step of `add.uw`. -/
 def addScratch (j : ℤ) : Instr :=
-  mk OP_ADD (regA (rs2 w)) (.reg SCRATCH_REG) (regDst (rd w)) j j
+  instr OP_ADD (regA (rs2 w)) (.reg SCRATCH_REG) (regDst (rd w)) j j
 
 /-- The second step of `shNadd.uw`, with `op` ZisK's `shNadd`. -/
 def shAddScratch (op : ℕ) (j : ℤ) : Instr :=
-  mk op (.reg SCRATCH_REG) (regB (rs2 w)) (regDst (rd w)) j j
+  instr op (.reg SCRATCH_REG) (regB (rs2 w)) (regDst (rd w)) j j
 
 /-- No operation. -/
-def nop : Instr := mk OP_FLAG (.imm 0) (.imm 0) .none 4 4
+def nop : Instr := instr OP_FLAG (.imm 0) (.imm 0) .none 4 4
 
 /-- A hint, an `addi` to `x0` from another register. -/
-def hint : Instr := mk OP_FLAG (regA (rs1 w)) (.imm (u64 (immI w))) .none 4 4
+def hint : Instr := instr OP_FLAG (regA (rs1 w)) (.imm (u64 (immI w))) .none 4 4
 
 /-- An error: a `halt`, which ends the run as failed. -/
-def halt : Instr := mk OP_HALT (.imm 0) (.imm 0) .none 4 4
+def halt : Instr := instr OP_HALT (.imm 0) (.imm 0) .none 4 4
 
 /-- A conditional branch. -/
 def branchOp (op : ℕ) (neg : Bool) : Instr :=
-  if neg then mk op (regA (rs1 w)) (regB (rs2 w)) .none 4 (immB w)
-  else mk op (regA (rs1 w)) (regB (rs2 w)) .none (immB w) 4
+  if neg then instr op (regA (rs1 w)) (regB (rs2 w)) .none 4 (immB w)
+  else instr op (regA (rs1 w)) (regB (rs2 w)) .none (immB w) 4
 
 /-- A load. -/
 def loadOp (op width : ℕ) : Instr :=
-  mk op (regA (rs1 w)) (.ind (immI w)) (regDst (rd w)) 4 4 (width := width)
+  instr op (regA (rs1 w)) (.ind (immI w)) (regDst (rd w)) 4 4 (width := width)
 
 /-- A store. -/
 def storeOp (width : ℕ) : Instr :=
-  mk OP_COPYB (regA (rs1 w)) (regB (rs2 w)) (.ind (immS w)) 4 4 (width := width)
+  instr OP_COPYB (regA (rs1 w)) (regB (rs2 w)) (.ind (immS w)) 4 4 (width := width)
 
 /-- `lui`. -/
-def lui : Instr := mk OP_COPYB (.imm 0) (.imm (u64 (immU w))) (regDst (rd w)) 4 4
+def lui : Instr := instr OP_COPYB (.imm 0) (.imm (u64 (immU w))) (regDst (rd w)) 4 4
 
 /-- `auipc`. -/
 def auipc (pc : ℕ) : Instr :=
-  mk OP_COPYB (.imm 0) (.imm (u64 (pc + immU w))) (regDst (rd w)) 4 4
+  instr OP_COPYB (.imm 0) (.imm (u64 (pc + immU w))) (regDst (rd w)) 4 4
 
 /-- `jal`. -/
-def jal : Instr := mk OP_FLAG (.imm 0) (.imm 0) (regDst (rd w)) (immJ w) 4 (storePc := true)
+def jal : Instr := instr OP_FLAG (.imm 0) (.imm 0) (regDst (rd w)) (immJ w) 4 (storePc := true)
 
 /-- `jalr`, at `pc` and the internal address `ia`. -/
 def jalr (pc ia : ℕ) : List (ℕ × Instr) :=
   if immI w % 2 = 0 then
-    [(pc, mk OP_AND (.imm JALR_MASK) (regB (rs1 w)) (regDst (rd w)) (immI w) 4 (setPc := true)
+    [(pc, instr OP_AND (.imm JALR_MASK) (regB (rs1 w)) (regDst (rd w)) (immI w) 4 (setPc := true)
       (storePc := true))]
   else
-    twoSteps pc ia (fun j => mk OP_ADD (.imm (u64 (immI w))) (regB (rs1 w)) .none j j)
-      (fun j => mk OP_AND (.imm JALR_MASK) .lastC (regDst (rd w)) 0 j (setPc := true)
+    twoSteps pc ia (fun j => instr OP_ADD (.imm (u64 (immI w))) (regB (rs1 w)) .none j j)
+      (fun j => instr OP_AND (.imm JALR_MASK) .lastC (regDst (rd w)) 0 j (setPc := true)
         (storePc := true))
 
 /-- `ecall`. -/
 def ecall : Instr :=
-  mk OP_COPYB (.imm 0) (.imm ECALL_HANDLER_ADDR) (regDst 1) 0 4 (setPc := true) (storePc := true)
+  instr OP_COPYB (.imm 0) (.imm ECALL_HANDLER_ADDR) (regDst 1) 0 4 (setPc := true) (storePc := true)
 
 end Translations
 
@@ -265,126 +265,137 @@ lemma SOp.width_mem (op : SOp) :
     op.width = 1 ∨ op.width = 2 ∨ op.width = 4 ∨ op.width = 8 := by
   cases op <;> decide
 
-/-- Two steps of valid instructions are valid. -/
-lemma twoSteps_valid {pc ia : ℕ} {first second : ℤ → Instr} (h1 : ∀ j, (first j).Valid)
-    (h2 : ∀ j, (second j).Valid) : ∀ e ∈ twoSteps pc ia first second, e.2.Valid := by
+/-- Two steps of instructions valid for jumps below `2³²` in size are valid, at addresses below
+`2³²`. -/
+lemma twoSteps_valid {pc ia : ℕ} {first second : ℤ → Instr} (hpc : pc + 4 < 2 ^ 32)
+    (hia : ia < 2 ^ 32) (h1 : ∀ j : ℤ, j.natAbs < 2 ^ 32 → (first j).Valid)
+    (h2 : ∀ j : ℤ, j.natAbs < 2 ^ 32 → (second j).Valid) :
+    ∀ e ∈ twoSteps pc ia first second, e.2.Valid := by
   simp only [twoSteps, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
-  exact ⟨h1 _, h2 _⟩
+  exact ⟨h1 _ (by omega), h2 _ (by omega)⟩
+
+/-- A jump of the transpiler is below `2³²` in size: a constant, an immediate, or one assumed. -/
+local macro "jmp_bound" : tactic =>
+  `(tactic| first | assumption | with_reducible exact immI_natAbs _ |
+    with_reducible exact immB_natAbs _ | with_reducible exact immJ_natAbs _ | decide)
 
 section Validity
 variable (w : ℕ)
 
 /-- A register-register operation is valid. -/
 lemma registerOp_valid {op : ℕ} (hop : op ∈ instructionOps) : (registerOp w op).Valid :=
-  mk_valid (.inr hop) (regA_valid (reg_lt w 15)) (regB_valid (reg_lt w 20))
-    (regDst_valid (reg_lt w 7)) (by simp)
+  instr_valid (.inr hop) (regA_valid (reg_lt w 15)) (regB_valid (reg_lt w 20))
+    (regDst_valid (reg_lt w 7)) (by simp) (by jmp_bound) (by jmp_bound)
 
 /-- A register-immediate operation is valid. -/
 lemma immediateOp_valid {op : ℕ} (hop : op ∈ instructionOps) (imm : ℤ) :
     (immediateOp w op imm).Valid :=
-  mk_valid (.inr hop) (regA_valid (reg_lt w 15)) (u64_lt imm) (regDst_valid (reg_lt w 7))
-    (by simp)
+  instr_valid (.inr hop) (regA_valid (reg_lt w 15)) (u64_lt imm) (regDst_valid (reg_lt w 7))
+    (by simp) (by jmp_bound) (by jmp_bound)
 
 /-- An operation on one register is valid. -/
 lemma singleSourceOp_valid {op : ℕ} (hop : op ∈ instructionOps) : (singleSourceOp w op).Valid :=
-  mk_valid (.inr hop) (SrcA.valid_imm (by decide)) (regB_valid (reg_lt w 15))
-    (regDst_valid (reg_lt w 7)) (by simp)
+  instr_valid (.inr hop) (SrcA.valid_imm (by decide)) (regB_valid (reg_lt w 15))
+    (regDst_valid (reg_lt w 7)) (by simp) (by jmp_bound) (by jmp_bound)
 
 /-- `zext.h` is valid. -/
 lemma zeroExtendH_valid : (zeroExtendH w).Valid :=
-  mk_valid (.inr (by decide)) (regA_valid (reg_lt w 15)) (SrcB.valid_imm (by decide))
-    (regDst_valid (reg_lt w 7)) (by simp)
+  instr_valid (.inr (by decide)) (regA_valid (reg_lt w 15)) (SrcB.valid_imm (by decide))
+    (regDst_valid (reg_lt w 7)) (by simp) (by jmp_bound) (by jmp_bound)
 
 /-- The first step of the `.uw` operations is valid. -/
-lemma zextRs1_valid (j : ℤ) : (zextRs1 w j).Valid :=
-  mk_valid (.inr (by decide)) (regA_valid (reg_lt w 15)) (SrcB.valid_imm (by decide))
-    ⟨by decide, by decide⟩ (by simp)
+lemma zextRs1_valid (j : ℤ) (hj : j.natAbs < 2 ^ 32) : (zextRs1 w j).Valid :=
+  instr_valid (.inr (by decide)) (regA_valid (reg_lt w 15)) (SrcB.valid_imm (by decide))
+    ⟨by decide, by decide⟩ (by simp) (by jmp_bound) (by jmp_bound)
 
 /-- The second step of `add.uw` is valid. -/
-lemma addScratch_valid (j : ℤ) : (addScratch w j).Valid :=
-  mk_valid (.inr (by decide)) (regA_valid (reg_lt w 20)) ⟨by decide, by decide⟩
-    (regDst_valid (reg_lt w 7)) (by simp)
+lemma addScratch_valid (j : ℤ) (hj : j.natAbs < 2 ^ 32) : (addScratch w j).Valid :=
+  instr_valid (.inr (by decide)) (regA_valid (reg_lt w 20)) ⟨by decide, by decide⟩
+    (regDst_valid (reg_lt w 7)) (by simp) (by jmp_bound) (by jmp_bound)
 
 /-- The second step of `shNadd.uw` is valid. -/
-lemma shAddScratch_valid {op : ℕ} (hop : op ∈ instructionOps) (j : ℤ) :
-    (shAddScratch w op j).Valid :=
-  mk_valid (.inr hop) ⟨by decide, by decide⟩ (regB_valid (reg_lt w 20))
-    (regDst_valid (reg_lt w 7)) (by simp)
+lemma shAddScratch_valid {op : ℕ} (hop : op ∈ instructionOps) (j : ℤ)
+    (hj : j.natAbs < 2 ^ 32) : (shAddScratch w op j).Valid :=
+  instr_valid (.inr hop) ⟨by decide, by decide⟩ (regB_valid (reg_lt w 20))
+    (regDst_valid (reg_lt w 7)) (by simp) (by jmp_bound) (by jmp_bound)
 
 /-- No operation is valid. -/
 lemma nop_valid : nop.Valid :=
-  mk_valid (.inl (by decide)) (SrcA.valid_imm (by decide)) (SrcB.valid_imm (by decide)) trivial
-    (by simp)
+  instr_valid (.inl (by decide)) (SrcA.valid_imm (by decide)) (SrcB.valid_imm (by decide)) trivial
+    (by simp) (by jmp_bound) (by jmp_bound)
 
 /-- A hint is valid. -/
 lemma hint_valid : (hint w).Valid :=
-  mk_valid (.inl (by decide)) (regA_valid (reg_lt w 15)) (u64_lt _) trivial (by simp)
+  instr_valid (.inl (by decide)) (regA_valid (reg_lt w 15)) (u64_lt _) trivial (by simp)
+    (by jmp_bound) (by jmp_bound)
 
 /-- An error is valid. -/
 lemma halt_valid : halt.Valid :=
-  mk_valid (.inl (by decide)) (SrcA.valid_imm (by decide)) (SrcB.valid_imm (by decide)) trivial
-    (by simp)
+  instr_valid (.inl (by decide)) (SrcA.valid_imm (by decide)) (SrcB.valid_imm (by decide)) trivial
+    (by simp) (by jmp_bound) (by jmp_bound)
 
 /-- A conditional branch is valid. -/
 lemma branchOp_valid {op : ℕ} (hop : op ∈ instructionOps) (neg : Bool) :
     (branchOp w op neg).Valid := by
   unfold branchOp; split_ifs <;>
-    exact mk_valid (.inr hop) (regA_valid (reg_lt w 15)) (regB_valid (reg_lt w 20)) trivial
-      (by simp)
+    exact instr_valid (.inr hop) (regA_valid (reg_lt w 15)) (regB_valid (reg_lt w 20)) trivial
+      (by simp) (by jmp_bound) (by jmp_bound)
 
 /-- A load is valid. -/
 lemma loadOp_valid {op width : ℕ} (hop : op ∈ mainOps ∨ op ∈ instructionOps)
     (hw : width = 1 ∨ width = 2 ∨ width = 4 ∨ width = 8) :
     (loadOp w op width).Valid :=
-  mk_valid hop (regA_valid (reg_lt w 15)) (immI_natAbs w) (regDst_valid (reg_lt w 7)) (fun _ => hw)
+  instr_valid hop (regA_valid (reg_lt w 15)) (immI_natAbs w) (regDst_valid (reg_lt w 7))
+    (fun _ => hw) (by jmp_bound) (by jmp_bound)
 
 /-- A store is valid. -/
 lemma storeOp_valid {width : ℕ} (hw : width = 1 ∨ width = 2 ∨ width = 4 ∨ width = 8) :
     (storeOp w width).Valid :=
-  mk_valid (.inl (by decide)) (regA_valid (reg_lt w 15)) (regB_valid (reg_lt w 20))
-    (immS_natAbs w) (fun _ => hw)
+  instr_valid (.inl (by decide)) (regA_valid (reg_lt w 15)) (regB_valid (reg_lt w 20))
+    (immS_natAbs w) (fun _ => hw) (by jmp_bound) (by jmp_bound)
 
 /-- `lui` is valid. -/
 lemma lui_valid : (lui w).Valid :=
-  mk_valid (.inl (by decide)) (SrcA.valid_imm (by decide)) (u64_lt _) (regDst_valid (reg_lt w 7))
-    (by simp)
+  instr_valid (.inl (by decide)) (SrcA.valid_imm (by decide)) (u64_lt _) (regDst_valid (reg_lt w 7))
+    (by simp) (by jmp_bound) (by jmp_bound)
 
 /-- `auipc` is valid. -/
 lemma auipc_valid (pc : ℕ) : (auipc w pc).Valid :=
-  mk_valid (.inl (by decide)) (SrcA.valid_imm (by decide)) (u64_lt _) (regDst_valid (reg_lt w 7))
-    (by simp)
+  instr_valid (.inl (by decide)) (SrcA.valid_imm (by decide)) (u64_lt _) (regDst_valid (reg_lt w 7))
+    (by simp) (by jmp_bound) (by jmp_bound)
 
 /-- `jal` is valid. -/
 lemma jal_valid : (jal w).Valid :=
-  mk_valid (.inl (by decide)) (SrcA.valid_imm (by decide)) (SrcB.valid_imm (by decide))
-    (regDst_valid (reg_lt w 7)) (by simp)
+  instr_valid (.inl (by decide)) (SrcA.valid_imm (by decide)) (SrcB.valid_imm (by decide))
+    (regDst_valid (reg_lt w 7)) (by simp) (by jmp_bound) (by jmp_bound)
 
 /-- `jalr`'s instructions, one or two, are valid. -/
-lemma jalr_valid (pc ia : ℕ) : ∀ e ∈ jalr w pc ia, e.2.Valid := by
+lemma jalr_valid {pc ia : ℕ} (hpc : pc + 4 < 2 ^ 32) (hia : ia < 2 ^ 32) :
+    ∀ e ∈ jalr w pc ia, e.2.Valid := by
   unfold jalr
   split_ifs
   · simp only [List.mem_singleton, forall_eq]
-    exact mk_valid (.inr (by decide)) (SrcA.valid_imm (by decide)) (regB_valid (reg_lt w 15))
-      (regDst_valid (reg_lt w 7)) (by simp)
-  · exact twoSteps_valid
-      (fun _ => mk_valid (.inr (by decide)) (u64_lt _) (regB_valid (reg_lt w 15)) trivial
-        (by simp))
-      (fun _ => mk_valid (.inr (by decide)) (SrcA.valid_imm (by decide)) trivial
-        (regDst_valid (reg_lt w 7)) (by simp))
+    exact instr_valid (.inr (by decide)) (SrcA.valid_imm (by decide)) (regB_valid (reg_lt w 15))
+      (regDst_valid (reg_lt w 7)) (by simp) (by jmp_bound) (by jmp_bound)
+  · exact twoSteps_valid hpc hia
+      (fun _ _ => instr_valid (.inr (by decide)) (u64_lt _) (regB_valid (reg_lt w 15)) trivial
+        (by simp) (by jmp_bound) (by jmp_bound))
+      (fun _ _ => instr_valid (.inr (by decide)) (SrcA.valid_imm (by decide)) trivial
+        (regDst_valid (reg_lt w 7)) (by simp) (by jmp_bound) (by jmp_bound))
 
 /-- `ecall` is valid. -/
 lemma ecall_valid : ecall.Valid :=
-  mk_valid (.inl (by decide)) (SrcA.valid_imm (by decide)) (SrcB.valid_imm (by decide))
-    (regDst_valid (by decide)) (by simp)
+  instr_valid (.inl (by decide)) (SrcA.valid_imm (by decide)) (SrcB.valid_imm (by decide))
+    (regDst_valid (by decide)) (by simp) (by jmp_bound) (by jmp_bound)
 
 end Validity
 
 /-- Every ZisK instruction the transpiler emits for a RISC-V instruction is valid: one the machine
-can run. -/
-theorem translate_valid (w pc ia : ℕ) (inst : Inst) :
-    ∀ e ∈ translate w pc ia inst, e.2.Valid := by
+can run, for a word whose next is below `2³²` and an internal address below `2³²`. -/
+theorem translate_valid (w : ℕ) {pc ia : ℕ} (hpc : pc + 4 < 2 ^ 32) (hia : ia < 2 ^ 32)
+    (inst : Inst) : ∀ e ∈ translate w pc ia inst, e.2.Valid := by
   cases inst with
-  | jalr => exact jalr_valid w pc ia
+  | jalr => exact jalr_valid w hpc hia
   | unary op =>
     cases op
     case zextH => simpa [translate] using zeroExtendH_valid w
@@ -396,9 +407,9 @@ theorem translate_valid (w pc ia : ℕ) (inst : Inst) :
   | r op =>
     -- the `.uw` operations take two steps
     cases op
-    case addUw => exact twoSteps_valid (zextRs1_valid w) (addScratch_valid w)
+    case addUw => exact twoSteps_valid hpc hia (zextRs1_valid w) (addScratch_valid w)
     case sh1addUw | sh2addUw | sh3addUw =>
-      exact twoSteps_valid (zextRs1_valid w) (shAddScratch_valid w (by decide))
+      exact twoSteps_valid hpc hia (zextRs1_valid w) (shAddScratch_valid w (by decide))
     all_goals simpa [translate] using registerOp_valid w (ROp.zop_mem _)
   | shift op => simpa [translate] using immediateOp_valid w op.zop_mem _
   | branch op => simpa [translate] using branchOp_valid w op.zop_mem _

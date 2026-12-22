@@ -1168,6 +1168,102 @@ end
 
 /-! ## The Operations of a Tree -/
 
+variable [Fact p.Prime] in
+/-- **Where the bytes of an access are**, whatever their values. A tree resolves an access of 1, 2,
+4 or 8 bytes, each of which is a byte of one of its leaves, at the same address; each byte of a
+write, of a leaf that writes. -/
+theorem Tree.covers (hp : 2 ^ 40 < p) {q : Array (ZMod p)} {L : List (Array (ZMod p))}
+    (h : Tree q L) : (∀ ℓ ∈ L, LeafMsg ℓ) →
+    ∃ w : ℕ, (w = 1 ∨ w = 2 ∨ w = 4 ∨ w = 8) ∧ q[3]! = (w : ZMod p) ∧
+      ∀ j < w, ∃ ℓ ∈ L, ∃ i : ℕ, i < 8 ∧ q[1]! + (j : ZMod p) = ℓ[1]! + (i : ZMod p) ∧
+        (q[0]! = (MEMORY_STORE_OP : ZMod p) → ℓ[0]! = (MEMORY_STORE_OP : ZMod p)) := by
+  have hp2 : 2 < p := by omega
+  induction h with
+  | leaf m =>
+    intro hleaf
+    obtain ⟨-, -, h8, -⟩ := hleaf m (by simp)
+    exact ⟨8, by omega, by simpa using h8, fun j hj => ⟨m, by simp, j, hj, rfl, id⟩⟩
+  | node o ho C hC hres ih =>
+    intro hleaf
+    have sub (x : Array (ZMod p) × List (Array (ZMod p))) (hx : x ∈ C) :
+        ∀ ℓ ∈ x.2, ℓ ∈ C.flatMap Prod.snd := fun ℓ hℓ => List.mem_flatMap.2 ⟨x, hx, hℓ⟩
+    -- a byte of a word the op pulls is a byte of a leaf, at the same address; of a written word,
+    -- of a leaf that writes
+    have word (u : Array (ZMod p)) (hu : u ∈ C.map Prod.fst) (a : ZMod p) (hu1 : u[1]! = a * 8)
+        (hu3 : u[3]! = 8) (k : ℕ) (hk : k < 8) :
+        ∃ ℓ ∈ C.flatMap Prod.snd, ∃ i : ℕ, i < 8 ∧ a * 8 + (k : ZMod p) = ℓ[1]! + (i : ZMod p) ∧
+          (u[0]! = (MEMORY_STORE_OP : ZMod p) → ℓ[0]! = (MEMORY_STORE_OP : ZMod p)) := by
+      obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hu
+      obtain ⟨w1, hw1, e1, hb1⟩ := ih x hx fun ℓ hℓ => hleaf ℓ (sub x hx ℓ hℓ)
+      have e8 : w1 = 8 := by
+        rw [hu3] at e1
+        exact (natCast_inj (p := p) (m := 8) (n := w1) (by omega) (by omega)
+          (by exact_mod_cast e1)).symm
+      obtain ⟨ℓ, hℓ, i, hi, ea, es⟩ := hb1 k (by omega)
+      exact ⟨ℓ, sub x hx ℓ hℓ, i, hi, by rw [← ea, hu1]; norm_num, es⟩
+    have hne : (MEMORY_LOAD_OP : ZMod p) ≠ MEMORY_STORE_OP := load_ne_store hp2
+    cases o with
+    | align op =>
+      have hv : op.Valid := ho
+      obtain ⟨g0, g1, -, g3, -⟩ := AlignOp.msg_get op
+      simp only [MemOp.push, MemOp.pulls] at hC ⊢
+      refine ⟨op.width, hv.width, g3, fun j hj => ?_⟩
+      rw [g1, g0]
+      have hreach := hv.reach
+      have hoff := hv.offset
+      -- the word of the byte: the first, or else the second
+      have pick (wr : Bool) (s : ZMod p) (V1 V2 : ℕ)
+          (h1 : AlignOp.wordMsg wr op.addr s V1 ∈ C.map Prod.fst)
+          (h2 : op.twoWords → AlignOp.wordMsg wr (op.addr + 1) s V2 ∈ C.map Prod.fst) :
+          ∃ ℓ ∈ C.flatMap Prod.snd, ∃ i : ℕ, i < 8 ∧
+            op.addr * 8 + (op.offset : ZMod p) + (j : ZMod p) = ℓ[1]! + (i : ZMod p) ∧
+            (AlignOp.opCode wr = (MEMORY_STORE_OP : ZMod p) →
+              ℓ[0]! = (MEMORY_STORE_OP : ZMod p)) := by
+        by_cases h8 : op.offset + j < 8
+        · obtain ⟨ℓ, hℓ, i, hi, ea, es⟩ := word _ h1 op.addr (AlignOp.wordMsg_get _ _ _ _).2.1
+            (AlignOp.wordMsg_get _ _ _ _).2.2.2 (op.offset + j) h8
+          refine ⟨ℓ, hℓ, i, hi, by rw [← ea]; push_cast; ring, fun h => es ?_⟩
+          rw [(AlignOp.wordMsg_get _ _ _ _).1]; exact h
+        · have htw : op.twoWords := by unfold AlignOp.twoWords; omega
+          obtain ⟨ℓ, hℓ, i, hi, ea, es⟩ := word _ (h2 htw) (op.addr + 1)
+            (AlignOp.wordMsg_get _ _ _ _).2.1 (AlignOp.wordMsg_get _ _ _ _).2.2.2
+            (op.offset + j - 8) (by omega)
+          refine ⟨ℓ, hℓ, i, hi, ?_, fun h => es ?_⟩
+          · rw [← ea, Nat.cast_sub (by omega)]; push_cast; ring
+          · rw [(AlignOp.wordMsg_get _ _ _ _).1]; exact h
+      cases hw : op.write
+      · -- a read: the words it reads; no byte of a leaf need be written
+        obtain ⟨ℓ, hℓ, i, hi, ea, -⟩ := pick false op.step (op.before % 2 ^ 64)
+          (op.before / 2 ^ 64) (by rw [hC]; simp only [AlignOp.wordMsgs, hw]; split_ifs <;> simp)
+          (fun htw => by rw [hC]; simp [AlignOp.wordMsgs, hw, htw])
+        refine ⟨ℓ, hℓ, i, hi, ea, fun h => absurd ?_ hne⟩
+        simpa [AlignOp.opCode] using h
+      · -- a write: the words it writes
+        obtain ⟨ℓ, hℓ, i, hi, ea, es⟩ := pick true (op.step + 1) (op.after % 2 ^ 64)
+          (op.after / 2 ^ 64) (by rw [hC]; simp only [AlignOp.wordMsgs, hw]; split_ifs <;> simp)
+          (fun htw => by rw [hC]; simp [AlignOp.wordMsgs, hw, htw])
+        exact ⟨ℓ, hℓ, i, hi, ea, fun _ => es (by simp [AlignOp.opCode])⟩
+    | byte op =>
+      have hv : op.Valid := ho
+      obtain ⟨g0, g1, -, g3, -⟩ := ByteOp.msg_get op
+      simp only [MemOp.push, MemOp.pulls] at hC ⊢
+      refine ⟨1, by omega, by rw [g3]; simp, fun j hj => ?_⟩
+      obtain rfl : j = 0 := by omega
+      rw [g1, g0]
+      have hoff := hv.offset
+      cases hw : op.write
+      · -- a read: the word it reads
+        obtain ⟨ℓ, hℓ, i, hi, ea, -⟩ := word _ (by rw [hC]; simp [ByteOp.wordMsgs, hw]) op.addr
+          (ByteOp.wordMsg_get false op.addr op.step op.before).2.1
+          (ByteOp.wordMsg_get false op.addr op.step op.before).2.2.2.1 op.offset hoff
+        refine ⟨ℓ, hℓ, i, hi, by rw [← ea]; simp, fun h => absurd ?_ hne⟩
+        simpa [ByteOp.opCode] using h
+      · -- a write: the word it writes
+        obtain ⟨ℓ, hℓ, i, hi, ea, es⟩ := word _ (by rw [hC]; simp [ByteOp.wordMsgs, hw]) op.addr
+          (ByteOp.wordMsg_get true op.addr (op.step + 1) op.after).2.1
+          (ByteOp.wordMsg_get true op.addr (op.step + 1) op.after).2.2.2.1 op.offset hoff
+        exact ⟨ℓ, hℓ, i, hi, by rw [← ea]; simp, fun _ => es (by simp [ByteOp.opCode])⟩
+
 /-- An op pushes a load or a store. -/
 lemma MemOp.push_op (o : MemOp p) :
     (o.push)[0]! = (MEMORY_LOAD_OP : ZMod p) ∨ (o.push)[0]! = (MEMORY_STORE_OP : ZMod p) := by

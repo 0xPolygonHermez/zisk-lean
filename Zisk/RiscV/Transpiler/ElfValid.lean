@@ -1,3 +1,4 @@
+import Mathlib.Algebra.BigOperators.Ring.Finset
 import Zisk.RiscV.Transpiler.Elf
 
 /-!
@@ -34,12 +35,12 @@ lemma translate_storePc (w pc ia : ℕ) (inst : Inst) :
     ∀ e ∈ translate w pc ia inst, e.2.storePc = true → (e.1 : ℤ) + e.2.jmp2 = pc + 4 := by
   cases inst with
   | r op =>
-    cases op <;> simp [translate, twoSteps, registerOp, zextRs1, addScratch, shAddScratch, mk]
-  | i op => cases op <;> simp [translate, immediateOp, nop, hint, mk] <;> split_ifs <;> simp
-  | branch op => simp [translate, branchOp]; split_ifs <;> simp [mk]
-  | jalr => unfold translate jalr; split_ifs <;> simp [twoSteps, mk]
-  | unary op => cases op <;> simp [translate, singleSourceOp, zeroExtendH, mk]
-  | _ => simp [translate, immediateOp, loadOp, storeOp, lui, auipc, jal, nop, ecall, halt, mk]
+    cases op <;> simp [translate, twoSteps, registerOp, zextRs1, addScratch, shAddScratch, instr]
+  | i op => cases op <;> simp [translate, immediateOp, nop, hint, instr] <;> split_ifs <;> simp
+  | branch op => simp [translate, branchOp]; split_ifs <;> simp [instr]
+  | jalr => unfold translate jalr; split_ifs <;> simp [twoSteps, instr]
+  | unary op => cases op <;> simp [translate, singleSourceOp, zeroExtendH, instr]
+  | _ => simp [translate, immediateOp, loadOp, storeOp, lui, auipc, jal, nop, ecall, halt, instr]
 
 /-! ## The Code -/
 
@@ -119,17 +120,20 @@ lemma translate_sub_transpileCode : ∀ (ws : List (ℕ × ℕ)) (ia : ℕ) {a w
       · obtain ⟨ia', h'⟩ := translate_sub_transpileCode ws _ h hd
         exact ⟨ia', fun e he => List.mem_append_right _ (h' e he)⟩
 
-/-- Every instruction of the code is valid. -/
-lemma transpileCode_valid : ∀ (ws : List (ℕ × ℕ)) (ia : ℕ), ∀ e ∈ transpileCode ws ia, e.2.Valid
-  | [], _ => by simp [transpileCode]
-  | (a, w) :: ws, ia => by
-    unfold transpileCode
-    split
-    · intro e he
+/-- Every instruction of the code is valid, when the word after each is below `2³²`, and so are the
+internal addresses the code may use: from `ia`, two for each of its instructions. -/
+lemma transpileCode_valid : ∀ (ws : List (ℕ × ℕ)) (ia : ℕ), (∀ x ∈ ws, x.1 + 4 < 2 ^ 32) →
+    ia + 2 * (transpileCode ws ia).length < 2 ^ 32 → ∀ e ∈ transpileCode ws ia, e.2.Valid
+  | [], _, _, _ => by simp [transpileCode]
+  | (a, w) :: ws, ia, hws, hia => by
+    have hws' : ∀ x ∈ ws, x.1 + 4 < 2 ^ 32 := fun x hx => hws x (List.mem_cons_of_mem _ hx)
+    rcases hd : decode w with _ | inst <;> simp only [transpileCode, hd] at hia ⊢
+    · exact transpileCode_valid ws ia hws' hia
+    · simp only [List.length_append] at hia
+      intro e he
       rcases List.mem_append.1 he with he | he
-      · exact translate_valid _ _ _ _ e he
-      · exact transpileCode_valid ws _ e he
-    · exact transpileCode_valid ws ia
+      · exact translate_valid w (hws _ List.mem_cons_self) (by omega) _ e he
+      · exact transpileCode_valid ws _ hws' (by omega) e he
 
 /-- An instruction of the code that stores its return address stores the address of the word after
 one of the code. -/
@@ -822,7 +826,8 @@ lemma bios_storePc (entry : ℕ) : ∀ e ∈ bios entry, e.2.storePc = true →
   simp only [bios, List.mem_cons, List.not_mem_nil, or_false] at he
   rcases he with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl <;>
-  simp [Zisk.mk, BOOT_ADDR, END_PC_ADDR, ENTRY_EXIT_JMP_ADDR, BIOS_RETURN_ADDR, ECALL_HANDLER_ADDR]
+  simp [Zisk.instr, BOOT_ADDR, END_PC_ADDR, ENTRY_EXIT_JMP_ADDR, BIOS_RETURN_ADDR,
+    ECALL_HANDLER_ADDR]
 
 /-- The code of `E`. -/
 local notation "codeOf" E => transpileCode (ElfPayload.codeWords E) FIRST_INTERNAL_ADDR
@@ -878,6 +883,24 @@ lemma instrs_addr (hE : E.WellFormed) (hfit : E.Fits) :
     · simp only [FIRST_INTERNAL_ADDR, ROM_ADDR, MAX_PROGRAM_ROWS] at h hlen
       omega
 
+/-- The code's instructions fit in the ROM's rows. -/
+lemma code_length (hfit : E.Fits) : (codeOf E).length ≤ MAX_PROGRAM_ROWS := by
+  have := instrs_perm.length_eq (l₁ := E.instrs)
+  simp only [List.length_append] at this
+  unfold Fits at hfit
+  omega
+
+/-- Every instruction of the code is valid: its words are in the ROM, and so are its internal
+addresses. -/
+lemma code_valid (hE : E.WellFormed) (hfit : E.Fits) : ∀ e ∈ codeOf E, e.2.Valid := by
+  have hlen := code_length hfit
+  refine transpileCode_valid _ _ (fun x hx => ?_) ?_
+  · have := codeWords_addr hE hx
+    simp only [ROM_ADDR, ROM_SIZE] at this
+    omega
+  · simp only [FIRST_INTERNAL_ADDR, ROM_ADDR, MAX_PROGRAM_ROWS] at hlen ⊢
+    omega
+
 /-- The instruction at the address of an instruction is that one. -/
 lemma atNat_instrs (hE : E.WellFormed) {e : ℕ × Instr} (he : e ∈ E.instrs) :
     (transpileElf E).atNat e.1 = e.2 :=
@@ -896,41 +919,34 @@ open ElfPayload
 variable {E : ElfPayload}
 
 /-- **The transpilation of an ELF file is valid**: a program ZisK's machine can run. -/
-theorem transpileElf_valid {p : ℕ} [Fact p.Prime] (hp : 2 ^ 32 < p) (hE : E.WellFormed)
-    (hfit : E.Fits) : (transpileElf E).Valid p where
+theorem transpileElf_valid (hE : E.WellFormed) (hfit : E.Fits) : (transpileElf E).Valid where
   size := by simp [transpileElf, Program.ofList, instrs, bios]
   addr r hr s hs h := by
     simp only [transpileElf, Program.ofList] at hr hs h ⊢
-    have hr' := instrs_addr hE hfit _ (getD_mem_instrs hr)
-    have hs' := instrs_addr hE hfit _ (getD_mem_instrs hs)
-    have := natCast_inj (by omega) (by omega) h
-    rw [List.getD_eq_getElem _ _ hr, List.getD_eq_getElem _ _ hs] at this
+    rw [List.getD_eq_getElem _ _ hr, List.getD_eq_getElem _ _ hs] at h
     exact (List.Nodup.getElem_inj_iff (instrs_nodup hE) (hi := by simpa using hr)
-      (hj := by simpa using hs)).1 (by simpa using this)
+      (hj := by simpa using hs)).1 (by simpa using h)
+  addrs r hr := by
+    simpa [transpileElf, Program.ofList] using (instrs_addr hE hfit _ (getD_mem_instrs hr)).1
   instr r hr := by
     simp only [transpileElf, Program.ofList] at hr ⊢
     rcases List.mem_append.1 (instrs_perm.mem_iff.1 (getD_mem_instrs hr)) with h | h
     · obtain ⟨w, hw⟩ := hE.entry
       have := code_in_rom hE hw
       exact bios_valid (by simp only [ROM_ADDR, ROM_SIZE] at this; omega) _ h
-    · exact transpileCode_valid _ _ _ h
+    · exact code_valid hE hfit _ h
   boot := by
-    have hmem : (BOOT_ADDR, Zisk.mk OP_COPYB (.imm 0) (.imm 0) .none 8 8) ∈ E.instrs := by
+    have hmem : (BOOT_ADDR, Zisk.instr OP_COPYB (.imm 0) (.imm 0) .none 8 8) ∈ E.instrs := by
       simp [instrs, bios]
-    have haddr : ∀ r < (transpileElf E).size, (transpileElf E).addr r < p := fun r hr => by
-      have := instrs_addr hE hfit _ (getD_mem_instrs (E := E) hr)
-      exact lt_trans (by simpa [transpileElf, Program.ofList] using this.1) hp
-    rw [Program.at_natCast _ haddr (by simp only [BOOT_ADDR]; omega)]
-    rw [show BOOT_ADDR = (BOOT_ADDR, Zisk.mk OP_COPYB (.imm 0) (.imm 0) .none 8 8).1 from rfl,
+    rw [Program.at_natCast_int]
+    rw [show BOOT_ADDR = (BOOT_ADDR, Zisk.instr OP_COPYB (.imm 0) (.imm 0) .none 8 8).1 from rfl,
       atNat_instrs hE hmem]
-    simp [Zisk.mk, Instr.accessesMemory]
+    simp [Zisk.instr, Instr.accessesMemory]
   rows := hfit
   data := dataRows_valid hE
   dataAddr := dataAddr_nodup hE
   storePc r hr hs := by
     simp only [transpileElf, Program.ofList] at hr hs ⊢
-    have ha := instrs_addr hE hfit _ (getD_mem_instrs hr)
-    refine ⟨ha.1, ?_⟩
     rcases List.mem_append.1 (instrs_perm.mem_iff.1 (getD_mem_instrs hr)) with h | h
     · exact bios_storePc _ _ h hs
     · obtain ⟨x, hx, heq⟩ := transpileCode_storePc _ _ _ h hs
@@ -958,8 +974,8 @@ theorem transpileElf_translates (hE : E.WellFormed) (hfit : E.Fits) :
 /-- **Every RISC-V ELF file has a transpilation**: what `riscv_run_of_translates` assumes of a ZisK
 program holds of one, for the RISC-V program of every ELF file ZisK's transpiler accepts and whose
 program fits in the ROM. -/
-theorem exists_translation {p : ℕ} [Fact p.Prime] (hp : 2 ^ 32 < p) (hE : E.WellFormed)
-    (hfit : E.Fits) : ∃ prog : Program, Translates (E.toRv hE) prog ∧ prog.Valid p :=
-  ⟨transpileElf E, transpileElf_translates hE hfit, transpileElf_valid hp hE hfit⟩
+theorem exists_translation (hE : E.WellFormed) (hfit : E.Fits) :
+    ∃ prog : Program, Translates (E.toRv hE) prog ∧ prog.Valid :=
+  ⟨transpileElf E, transpileElf_translates hE hfit, transpileElf_valid hE hfit⟩
 
 end Zisk.RiscV

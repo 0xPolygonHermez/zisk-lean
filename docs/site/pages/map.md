@@ -4,7 +4,6 @@ The main theorems of the proof, and which each one's proof relies on. Click a th
 
 {{map Zisk.RiscV.riscv_run Zisk.RiscV.riscv_run_of_translates Zisk.RiscV.elf2rom_ok Zisk.ziskSystem_run Zisk.ziskSystem_system PilLean.FormalSystem.soundness}}
 
-{{plan regions | ZisK's accesses stay in its memory regions | after: Zisk.ziskSystem_run | before: Zisk.RiscV.riscv_run}}
 {{plan optimizer | The ROM optimizer preserves the run | after: Zisk.RiscV.riscv_run_of_translates | before: e2e}}
 {{plan lanes | The real Main, with its lanes | before: Zisk.ziskSystem_run}}
 {{plan precompiles | The precompiles' AIRs (Keccak-f, SHA-256, …) | before: Zisk.ziskSystem_run}}
