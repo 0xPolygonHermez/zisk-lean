@@ -76,9 +76,9 @@
   #definition-block([Two targets], [
     *RISC-V*: $("rs1" + "imm") and not 1$, modulo $2^64$.
 
-    *ZisK*: the result $c$, *cut to 32 bits*, plus the offset, as integers:
-    $ p c' = (c mod 2^32) + j_1 quad (in ZZ) $
-    They agree when the jump is from and to addresses below $2^32$ (`JumpsUntil`).
+    *ZisK*: the result $c$ plus the offset, *as integers*:
+    $ p c' = c + j_1 quad (in ZZ) $
+    They agree when the jump lands between $0$ and $2^32$ (`JumpsUntil`).
   ])
 
   #corollary-note([Odd offset: two steps], [
@@ -86,11 +86,11 @@
   ])
 ][
   #theorem-box([`jumpsUntil_of_run`], [
-    A run that reaches `END_PC_ADDR` without failing, as `ziskSystem_run` gives, jumps only from results below $2^32$ and lands below $2^32$.
+    A run that reaches `END_PC_ADDR` without failing, as `ziskSystem_run` gives, lands between $0$ and $2^32$ at every step.
   ])
 
   #proof-block[
-    A computed jump from $c >= 2^32$ is a failure of ZisK's machine (`State.Fails`): Main's constraint `set_pc * c[1] = 0` forbids it. And it lands at the program's addresses, all below $2^32$ (`Translates.addrs`).
+    Where the program has no instruction, the machine runs a `HALT`, a failure (`State.Fails`). So the run lands only at the program's addresses, all below $2^32$ (`Translates.addrs`).
   ]
 ]
 

@@ -184,11 +184,11 @@ local macro "bios_step" : tactic => `(tactic| simp [instr, nextPc, Instr.srcA, I
   Instr.result, Instr.flag, Instr.storeValue, Instr.store, Instr.storeRegs, bios_ops, opResult_eq, opFlag_eq,
   opResult_add, opFlag_add, opResult_pubout, opFlag_pubout])
 
-/-- **The start.** Six steps from the boot, the run is at the program's entry, below `2³²`, with
-`c` the entry, `r1` the BIOS's return address, `r10` and `r11` the input's and the output's
+/-- **The start.** Six steps from the boot, the run is at the program's entry, with `c` the
+entry, `r1` the BIOS's return address, `r10` and `r11` the input's and the output's
 addresses, the other registers 0, and the boot memory with the words at `ARCH_ID_CSR_ADDR` and
 `MTVEC_ADDR` written. -/
-theorem bios_start (hb : prog.HasBios entry) (he : entry < 2 ^ 32) :
+theorem bios_start (hb : prog.HasBios entry) :
     State.run prog input free 6 = ⟨(entry : ℤ), entry,
       store8 (store8 (bootMem prog input) ARCH_ID_CSR_ADDR ARCH_ID_ZISK) MTVEC_ADDR
         ECALL_HANDLER_ADDR,
@@ -240,8 +240,7 @@ theorem bios_start (hb : prog.HasBios entry) (he : entry < 2 ^ 32) :
   rw [State.run, r5]
   simp only [State.step, a5, v]
   bios_step
-  simp [Int.emod_eq_of_lt (show (0 : ℤ) ≤ entry by omega) (show (entry : ℤ) < 4294967296 by omega),
-    BIOS_RETURN_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR]
+  simp [BIOS_RETURN_ADDR, ENTRY_EXIT_JMP_ADDR, BOOT_ADDR]
 
 /-- The free input, at the input's first word, is far from the output. -/
 lemma output_away_from_free (M : ℕ → ℕ) (v i : ℕ) :
@@ -389,7 +388,6 @@ theorem bios_output (hb : prog.HasBios entry) {t : ℕ}
   rw [show t + 165 = t + 164 + 1 by ring, State.run]
   simp only [State.step, e1, a15]
   bios_step
-  simp [END_PC_ADDR]
 
 /-- **The exit system call, with code 0.** From the handler, with `r17 = 93` and `r10 = 0`, the run
 is at the BIOS's return address two steps later, with its memory unchanged: `bios_output` then
@@ -453,7 +451,7 @@ theorem bios_exit_halt (hb : prog.HasBios entry) {t : ℕ}
   intro n hn hno
   apply hno (t + 2) hn
   left
-  rw [e2, a19]
+  rw [State.Halts, e2, a19]
   simp [Instr.halts, instr]
   decide
 
@@ -463,7 +461,7 @@ theorem bios_ecall_return (hb : prog.HasBios entry) {t : ℕ}
     (ht : (State.run prog input free t).pc = (ECALL_HANDLER_ADDR : ℤ))
     (h17 : (State.run prog input free t).regs 17 ≠ CAUSE_EXIT) :
     (State.run prog input free (t + 2)).pc =
-        (((State.run prog input free t).regs 1 % 2 ^ 32 : ℕ) : ℤ) ∧
+        ((State.run prog input free t).regs 1 : ℤ) ∧
       (State.run prog input free (t + 2)).mem =
         (State.run prog input free t).mem ∧
       (State.run prog input free (t + 2)).regs =

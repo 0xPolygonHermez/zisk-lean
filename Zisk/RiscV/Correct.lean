@@ -111,8 +111,8 @@ lemma InRegionsUntil.mono {prog : Program} {input : ℕ → ℕ} {zfree : ℕ �
 /-- A step of the machine that goes on is matched by the steps of ZisK's run its transpilation
 takes, one or two, and the states stay related. ZisK's accesses being in its regions is what makes a
 load's or a store's address, a sum of integers for ZisK, RISC-V's, a sum modulo `2⁶⁴`. ZisK's jumps
-being from and to addresses below `2³²` is what makes a `jalr`'s target, which ZisK cuts to 32 bits
-and adds to in the field, RISC-V's. ZisK's step not halting is what rules out the words the
+landing between 0 and `2³²` is what makes a `jalr`'s target, a sum of integers for ZisK too,
+RISC-V's. ZisK's step not halting is what rules out the words the
 transpiler makes a halt (`step_halt`), some of which RISC-V runs. -/
 theorem step_related (P : RvProgram) (prog : Program) (htr : Translates P prog)
     (input : ℕ → ℕ) (zfree : ℕ → ℕ × ℕ) (pick : (n : ℕ) → 0 < n → Fin n) (s s' : RvState) (t : ℕ)

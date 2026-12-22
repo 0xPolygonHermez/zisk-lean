@@ -93,7 +93,7 @@
   #definition-block([Where it goes next], [
     - Flag clear: $p c + j_2$, the next instruction.
     - Flag set: $p c + j_1$, a branch taken.
-    - A computed jump: $(c mod 2^32) + j_1$.
+    - A computed jump: $c + j_1$.
   ])
 
   #example-panel([Example: `add rd, rs1, rs2`], [
@@ -114,11 +114,11 @@
 ][
   #definition-block([How a run ends], [
     - *Success*: it reaches the ending pc, and stays there.
-    - *Failure*: it halts, makes a computed jump from a result of $2^32$ or more, accesses memory outside the regions, or writes outside the RAM.
+    - *Failure*: it halts, accesses memory outside the regions, or writes outside the RAM.
   ])
 
   #theorem-box([What no accepted proof shows], [
-    A failure. ZisK's AIRs cannot prove a `HALT`, such a jump, or such an access: the runs ZisK proves have none (`NoFail`).
+    A failure. ZisK's AIRs cannot prove a `HALT` or such an access: the runs ZisK proves have none (`NoFail`).
   ])
 ]
 

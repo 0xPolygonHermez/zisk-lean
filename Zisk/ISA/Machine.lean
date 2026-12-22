@@ -91,7 +91,7 @@ def Instr.storeRegs (ins : Instr) (regs : ℕ → ℕ) (v : ℕ) : ℕ → ℕ :
 
 /-- The next program counter. -/
 def nextPc (ins : Instr) (pc : ℤ) (c flag : ℕ) : ℤ :=
-  (ins.setPc.toNat : ℤ) * (((c % 2 ^ 32 : ℕ) : ℤ) + ins.jmp1) +
+  (ins.setPc.toNat : ℤ) * ((c : ℤ) + ins.jmp1) +
     (1 - (ins.setPc.toNat : ℤ)) * (pc + ins.jmp2) + (flag : ℤ) * (ins.jmp1 - ins.jmp2)
 
 /-- The flag of an instruction is 0 or 1. -/
@@ -102,14 +102,15 @@ lemma Instr.flag_le_one (ins : Instr) (a b : ℕ) : ins.flag a b ≤ 1 := by
   · omega
   · omega
 
-/-- The next program counter is within bounds, given bounds on the current program counter, jumps, and flag. -/
+/-- The next program counter is within bounds, given bounds on the current program counter, jumps,
+flag, and, for a computed jump, the result. -/
 lemma nextPc_bound (ins : Instr) {pc : ℤ} (c : ℕ) {flag : ℕ} (h0 : 0 ≤ pc) (h1 : pc < 2 ^ 32)
-    (hj1 : ins.jmp1.natAbs < 2 ^ 32) (hj2 : ins.jmp2.natAbs < 2 ^ 32) (hf : flag ≤ 1) :
+    (hj1 : ins.jmp1.natAbs < 2 ^ 32) (hj2 : ins.jmp2.natAbs < 2 ^ 32) (hf : flag ≤ 1)
+    (hc : ins.setPc = true → c < 2 ^ 32) :
     -2 ^ 35 < nextPc ins pc c flag ∧ nextPc ins pc c flag < 2 ^ 35 := by
-  have hc : c % 2 ^ 32 < 2 ^ 32 := Nat.mod_lt _ (by norm_num)
   unfold nextPc
   rcases Nat.le_one_iff_eq_zero_or_eq_one.1 hf with rfl | rfl <;>
-    cases ins.setPc <;> simp <;> omega
+    cases h : ins.setPc <;> simp [h] at hc ⊢ <;> omega
 
 /-- One step: run the instruction at `pc` on its operands, store its result if it does, and move to the next
 instruction with its result. -/
@@ -121,12 +122,14 @@ def State.step (prog : Program) (f : ℕ × ℕ) (s : State) : State :=
   let v := ins.storeValue s.pc.toNat c
   ⟨nextPc ins s.pc c (ins.flag a b), c, ins.store a s.mem v, ins.storeRegs s.regs v⟩
 
-/-- A step of a program of valid instructions moves the program counter to within bounds. -/
+/-- A step of a program of valid instructions moves the program counter to within bounds, if a
+computed jump is from a result below `2³²`. -/
 lemma State.step_pc_bound (prog : Program) (hins : ∀ r < prog.size, (prog.instr r).Valid)
-    (f : ℕ × ℕ) {s : State} (h0 : 0 ≤ s.pc) (h1 : s.pc < 2 ^ 32) :
+    (f : ℕ × ℕ) {s : State} (h0 : 0 ≤ s.pc) (h1 : s.pc < 2 ^ 32)
+    (hc : (prog.at s.pc).setPc = true → (State.step prog f s).c < 2 ^ 32) :
     -2 ^ 35 < (State.step prog f s).pc ∧ (State.step prog f s).pc < 2 ^ 35 := by
   obtain ⟨hj1, hj2⟩ := prog.at_jmp hins s.pc
-  exact nextPc_bound _ _ h0 h1 hj1 hj2 (Instr.flag_le_one _ _ _)
+  exact nextPc_bound _ _ h0 h1 hj1 hj2 (Instr.flag_le_one _ _ _) hc
 
 /-- The run of `prog` on the input `input`. -/
 def State.run (prog : Program) (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ) : ℕ → State
@@ -264,11 +267,20 @@ def Instr.accesses (ins : Instr) (s : State) (f : ℕ × ℕ) : List (ℕ × ℕ
     [(indAddr a ins.bIndOffset, ins.indWidth)] else []) ++
   ins.writes s f
 
+/-- The step from `s` halts. -/
+def State.Halts (prog : Program) (s : State) : Prop := (prog.at s.pc).halts = true
+
+/-- The step from `s` accesses a byte outside the regions of memory. -/
+def State.AccessFault (prog : Program) (f : ℕ × ℕ) (s : State) : Prop :=
+  ∃ e ∈ (prog.at s.pc).accesses s f, ∃ i < e.2, ¬ InRegions (e.1 + i)
+
+/-- The step from `s` writes a byte outside the RAM. -/
+def State.WriteFault (prog : Program) (f : ℕ × ℕ) (s : State) : Prop :=
+  ∃ e ∈ (prog.at s.pc).writes s f, ∃ i < e.2, ¬ InRam (e.1 + i)
+
 /-- The step from `s` fails, which no accepted proof shows. -/
 def State.Fails (prog : Program) (f : ℕ × ℕ) (s : State) : Prop :=
-  (prog.at s.pc).halts = true ∨ ((prog.at s.pc).setPc = true ∧ 2 ^ 32 ≤ (State.step prog f s).c) ∨
-    (∃ e ∈ (prog.at s.pc).accesses s f, ∃ i < e.2, ¬ InRegions (e.1 + i)) ∨
-    (∃ e ∈ (prog.at s.pc).writes s f, ∃ i < e.2, ¬ InRam (e.1 + i))
+  s.Halts prog ∨ s.AccessFault prog f ∨ s.WriteFault prog f
 
 /-- No step among the first `n` of the run of `prog` on the input `input` fails. -/
 def NoFail (n : ℕ) (prog : Program) (input : ℕ → ℕ) (free : ℕ → ℕ × ℕ) : Prop :=

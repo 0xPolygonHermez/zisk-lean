@@ -88,7 +88,7 @@ lemma Instr.memGet_storeNat (ins : Instr) (a : ℕ) (l : List (ℕ × ℕ × ℕ
 
 /-- The next program counter, as an integer, from `pc`, the result `c` and the flag. -/
 def Instr.nextPcInt (ins : Instr) (pc c flag : ℕ) : ℤ :=
-  (ins.setPc.toNat : ℤ) * (((c % 2 ^ 32 : ℕ) : ℤ) + ins.jmp1) +
+  (ins.setPc.toNat : ℤ) * ((c : ℤ) + ins.jmp1) +
     (1 - (ins.setPc.toNat : ℤ)) * ((pc : ℤ) + ins.jmp2) + (flag : ℤ) * (ins.jmp1 - ins.jmp2)
 
 /-- The program counter after `s`, as an integer. -/

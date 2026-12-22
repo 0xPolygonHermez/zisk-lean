@@ -40,7 +40,6 @@ a value the prover chooses, so a run takes those values as a parameter (`withFre
 `State.Fails`. A step fails if it
 
 - Runs a `HALT`, which includes leaving the program.
-- Makes a computed jump from a result of `2³²` or more.
 - Accesses a byte outside the three regions.
 - Writes a byte outside the RAM.
 

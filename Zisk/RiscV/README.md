@@ -263,17 +263,14 @@ has to state. Each one is handled in one of four ways:
 - **Handled by**: the profile makes the RAM and the input not executable, so a jump there faults on
   both sides. Within the ROM region, a precondition: the program jumps only to its code.
 - **In the Lean**: `Breaks` assumes away running a word that is not the program's code
-  (`RvProgram.code`), but returning to the BIOS. ZisK's machine cuts a computed jump's target to
-  its low 32 bits (`Zisk.nextPc`), and adds `jalr`'s offset as integers. A `jalr` to `2³² + a`, for an
-  address `a` of the program, would run `a` on ZisK's machine but fault on RISC-V, and one below 0
-  would land at a negative address rather than near `2⁶⁴`. Neither has an accepted proof, and this
-  takes no precondition: both are failures of ZisK's machine (`State.Fails`), which no step of the
-  run `ziskSystem_run` gives makes (`NoFail`). A computed jump from a result of `2³²` or more fails,
-  as Main's constraint `set_pc * c[1] = 0` forbids it; and a step where the program has no
-  instruction runs a `HALT` (`Instr.fallback`), as Main looks each row's instruction up in the ROM.
-  The program's addresses are below `2³²` (`Translates.addrs`), so ZisK's jumps are from and to
-  addresses below `2³²` (`jumpsUntil_of_run`), where `jalr` lands where RISC-V does
-  (`step_related_jalr`).
+  (`RvProgram.code`), but returning to the BIOS. ZisK's machine adds `jalr`'s
+  offset as integers (`Zisk.nextPc`), where RISC-V adds modulo `2⁶⁴`: a target below 0, or of `2⁶⁴`
+  or more, is not RISC-V's. This takes no precondition: ZisK's program has no instruction there, so
+  the next step runs a `HALT` (`Instr.fallback`), a failure of ZisK's machine (`State.Fails`), which
+  no step of the run `ziskSystem_run` gives makes (`NoFail`). The program's addresses are below `2³²`
+  (`Translates.addrs`), so ZisK's jumps land between 0 and `2³²` (`jumpsUntil_of_run`), where `jalr`
+  lands where RISC-V does (`step_related_jalr`). In the circuit, a jump is computed from the low 32
+  bits of the result only; Main's constraint `set_pc * c[1] = 0` makes them all of it.
 - **Could ZisK change it?** Partly: the regions are fixed by the profile, not by the program, so
   the ROM's constants stay executable to RISC-V.
 - **Status**: the transpiler's side is verified (`Transpiler/Translate.lean`); the rest follows from

@@ -22,7 +22,7 @@ it is the transpiled instruction, run by ZisK's machine (`State.step`): one step
 `.uw` operations and `jalr` with an odd offset, the second at an internal address. The values agree
 because ZisK's operations are RISC-V's (`opResult_sailRFun`, `uwResult_eq`), the pcs because ZisK
 takes a branch when RISC-V does (`branch_flag`) and jumps where RISC-V does (`jalr_one_target`,
-from ZisK's jumps being below `2³²`: `JumpsUntil`), and memory because a load or a store accesses
+from ZisK's jumps landing between 0 and `2³²`: `JumpsUntil`), and memory because a load or a store accesses
 the same bytes on both sides (`loadN_withFree_eq`, `writeBytes_toNat_eq`).
 
 Each theorem takes a step of the machine with any status, and says which it is (`step_ok`). A step
@@ -891,7 +891,8 @@ theorem step_related_uw (op : ROp) (hop : op ∈ uwOps) (P : RvProgram) (prog : 
 /-! ## `jalr`
 
 `jalr` jumps to `rs1` plus an offset, bit 0 cleared, modulo `2⁶⁴` (`jalrTarget`). ZisK takes one
-step for an even offset: it clears bit 0 of `rs1`, cuts it to 32 bits, and adds the offset. For an odd offset, it takes two: the sum, then its bit 0 cleared, cut to 32 bits.
+step for an even offset: it clears bit 0 of `rs1`, and adds the offset, as integers. For an odd
+offset, it takes two: the sum modulo `2⁶⁴`, then its bit 0 cleared.
 -/
 
 /-- The target of `jalr` from the value `x` of `rs1`, for the word `w`: `rs1` plus the offset,
@@ -899,13 +900,12 @@ modulo `2⁶⁴`, bit 0 cleared. -/
 def jalrTarget (x : BitVec 64) (w : ℕ) : ℕ := u64 (x.toNat + immI w) / 2 * 2
 
 /-- A step of ZisK's run on `jalr`'s one step, for an even offset: the pc to `rs1`, bit 0 cleared,
-cut to 32 bits, plus the offset; memory as it was; `rd`, if not `x0`, set to the return address,
-4 bytes on; and the result `rs1`, bit 0 cleared. -/
+plus the offset; memory as it was; `rd`, if not `x0`, set to the return address, 4 bytes on; and the result `rs1`, bit 0 cleared. -/
 lemma State.step_jalrOne (prog : Program) (f : ℕ × ℕ) (z : State) (w : ℕ)
     (hat : prog.at z.pc = instr OP_AND (.imm JALR_MASK) (regB (rs1 w)) (regDst (rd w)) (immI w) 4
       (setPc := true) (storePc := true)) :
     (State.step prog f z).pc =
-      ((opResult OP_AND JALR_MASK (regVal z.regs (rs1 w)) % 2 ^ 32 : ℕ) : ℤ) + immI w ∧
+      (opResult OP_AND JALR_MASK (regVal z.regs (rs1 w)) : ℤ) + immI w ∧
     (State.step prog f z).mem = z.mem ∧
     (State.step prog f z).regs =
       (if rd w = 0 then z.regs else Function.update z.regs (rd w) (z.pc.toNat + 4)) ∧
@@ -942,13 +942,13 @@ lemma State.step_jalrFirst (prog : Program) (f : ℕ × ℕ) (z : State) (w : �
   · split <;> simp_all [instr, Instr.result, Instr.srcA, Instr.srcB, mainOps, OP_ADD, OP_FLAG,
       OP_COPYB, OP_FCALL_PARAM, OP_FCALL, OP_FCALL_GET, OP_HALT]
 
-/-- A step of ZisK's run on `jalr`'s second step: the pc to the last result, bit 0 cleared, cut to
-32 bits; memory as it was; `rd`, if not `x0`, set to the return address, the jump on; and the
+/-- A step of ZisK's run on `jalr`'s second step: the pc to the last result, bit 0 cleared;
+memory as it was; `rd`, if not `x0`, set to the return address, the jump on; and the
 result the last one, bit 0 cleared. -/
 lemma State.step_jalrSecond (prog : Program) (f : ℕ × ℕ) (z : State) (w : ℕ) (j : ℤ)
     (hat : prog.at z.pc = instr OP_AND (.imm JALR_MASK) .lastC (regDst (rd w)) 0 j (setPc := true)
       (storePc := true)) :
-    (State.step prog f z).pc = ((opResult OP_AND JALR_MASK z.c % 2 ^ 32 : ℕ) : ℤ) ∧
+    (State.step prog f z).pc = (opResult OP_AND JALR_MASK z.c : ℤ) ∧
     (State.step prog f z).mem = z.mem ∧
     (State.step prog f z).regs =
       (if rd w = 0 then z.regs else Function.update z.regs (rd w) ((z.pc.toNat : ℤ) + j).toNat) ∧
@@ -977,10 +977,9 @@ lemma add_sign_extend_u64 {n : ℕ} (x : BitVec 64) (y : BitVec n) (hn : n ≤ 6
   split_ifs at hc <;> omega
 
 /-- ZisK's target of `jalr`'s one step, for an even offset: `rs1` with bit 0 cleared, plus the
-offset, as integers. It is RISC-V's when `rs1` with bit 0 cleared is below `2³²`, so that ZisK's cut
-to 32 bits changes nothing, and the sum is not below 0. -/
+offset, as integers. It is RISC-V's, a sum modulo `2⁶⁴`, when it is between 0 and `2³²`. -/
 lemma jalr_one_target (X : ℕ) (d : ℤ) (hd : -2 ^ 11 ≤ d ∧ d < 2 ^ 11) (heven : d % 2 = 0)
-    (hX : X / 2 * 2 < 2 ^ 32) (hpos : 0 ≤ ((X / 2 * 2 : ℕ) : ℤ) + d) :
+    (hpos : 0 ≤ ((X / 2 * 2 : ℕ) : ℤ) + d) (hlt : ((X / 2 * 2 : ℕ) : ℤ) + d < 2 ^ 32) :
     ((X / 2 * 2 : ℕ) : ℤ) + d = ((u64 (X + d) / 2 * 2 : ℕ) : ℤ) := by
   unfold u64
   omega
@@ -991,8 +990,8 @@ lemma immI_bounds (w : ℕ) : -2 ^ 11 ≤ immI w ∧ immI w < 2 ^ 11 := by
   unfold immI sext
   split_ifs <;> push_cast <;> omega
 
-/-- **The simulation of `jalr`**. When ZisK's run jumps from results below `2³²` and lands below
-`2³²`, as an accepted proof's does, a step of the machine on a word of `P` that decodes to `jalr`
+/-- **The simulation of `jalr`**. When ZisK's run lands between 0 and `2³²`, as an accepted
+proof's does, a step of the machine on a word of `P` that decodes to `jalr`
 goes on, and is matched by the steps of ZisK's run on its transpilation, one for an even offset,
 two for an odd one: the states stay related, and the machine keeps its invariant. Or, its target
 `4k + 2` or `TRAP_ADDR`, it fails, and ZisK's steps land where its program has no instruction, and
@@ -1074,20 +1073,18 @@ theorem step_related_jalr (P : RvProgram) (prog : Program) (htr : Translates P p
         · subst hj; rw [Function.update_self, ite_eq_left rfl]
         · rw [Function.update_of_ne hj, ite_eq_right hj]
     by_cases hev : immI w % 2 = 0
-    -- an even offset: one step, the target from `rs1`, cut to 32 bits, plus the offset
+    -- an even offset: one step, the target `rs1`, bit 0 cleared, plus the offset
     · rw [ite_eq_left hev] at hl ⊢
       have hat : prog.at (State.run prog input zfree t).pc =
           instr OP_AND (.imm JALR_MASK) (regB (rs1 w)) (regDst (rd w)) (immI w) 4 (setPc := true)
             (storePc := true) := by
         rw [hzpc, prog.at_natCast_int]
         exact hl _ (List.mem_singleton_self _)
-      obtain ⟨hzpc', hzmem, hzregs, hzc⟩ := State.step_jalrOne prog (zfree t) _ w hat
+      obtain ⟨hzpc', hzmem, hzregs, -⟩ := State.step_jalrOne prog (zfree t) _ w hat
       have hrun : State.run prog input zfree (t + 1) =
         State.step prog (zfree t) (State.run prog input zfree t) := rfl
-      -- ZisK jumps from a result below `2³²`, and lands below `2³²`
-      obtain ⟨hn, hland⟩ := hjumps t (by omega)
-      have hX := hn (by simp [hat, instr])
-      rw [hrun, hzc, hval _ hrs1l, opResult_and_mask] at hX
+      -- ZisK lands between 0 and `2³²`
+      have hland := hjumps t (by omega)
       rw [hrun, hzpc', hval _ hrs1l, opResult_and_mask] at hland
       rw [hrun]
       refine ⟨hzmem, ?_, ?_⟩
@@ -1096,10 +1093,8 @@ theorem step_related_jalr (P : RvProgram) (prog : Program) (htr : Translates P p
       · rw [hzpc', hval _ hrs1l, opResult_and_mask]
         unfold jalrTarget
         have hd := immI_bounds w
-        generalize (s.x (rs1 w)).toNat = X at hX hland ⊢
-        rw [Nat.mod_eq_of_lt hX] at hland ⊢
-        -- ZisK lands at 0 or above: RISC-V's target
-        exact jalr_one_target X (immI w) hd hev hX hland.1
+        generalize (s.x (rs1 w)).toNat = X at hland ⊢
+        exact jalr_one_target X (immI w) hd hev hland.1 hland.2
     -- an odd offset: two steps, `rs1` plus the offset, then its bit 0 cleared
     · rw [ite_eq_right hev] at hl ⊢
       simp only [twoSteps] at hl
@@ -1117,14 +1112,12 @@ theorem step_related_jalr (P : RvProgram) (prog : Program) (htr : Translates P p
       have hat2 : prog.at z1.pc = instr OP_AND (.imm JALR_MASK) .lastC (regDst (rd w)) 0
           ((s.regs .PC).toNat + 4 - ia) (setPc := true) (storePc := true) := by
         rw [hz1pc', prog.at_natCast_int]; exact hl2
-      obtain ⟨hz2pc, hz2mem, hz2regs, hz2c⟩ :=
+      obtain ⟨hz2pc, hz2mem, hz2regs, -⟩ :=
         State.step_jalrSecond prog (zfree (t + 1)) z1 w _ hat2
       have hrun : State.run prog input zfree (t + 2) =
           State.step prog (zfree (t + 1)) z1 := by
         rw [← hz1]; rfl
-      have hrun1 : State.run prog input zfree (t + 1) = z1 := by
-        rw [← hz1]; rfl
-      -- ZisK's second step jumps from a result below `2³²`: RISC-V's target
+      -- ZisK's second step jumps to RISC-V's target
       have hu : u64 ((s.x (rs1 w)).toNat + immI w) < 2 ^ 64 := by unfold u64; omega
       have hT : opResult OP_AND JALR_MASK (u64 ((s.x (rs1 w)).toNat + immI w)) =
           jalrTarget (s.x (rs1 w)) w := by
@@ -1133,17 +1126,13 @@ theorem step_related_jalr (P : RvProgram) (prog : Program) (htr : Translates P p
           rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hu], opResult_and_mask, BitVec.toNat_ofNat,
           Nat.mod_eq_of_lt hu]
         rfl
-      have hlt : jalrTarget (s.x (rs1 w)) w < 2 ^ 32 := by
-        have h : (State.run prog input zfree (t + 2)).c < 2 ^ 32 :=
-          (hjumps (t + 1) (by omega)).1 (by simp [hrun1, hat2, instr])
-        rwa [hrun, hz2c, hz1c, hval _ hrs1l, opResult_add_u64, hT] at h
       rw [hrun]
       refine ⟨hz2mem.trans hz1mem, ?_, ?_⟩
       · intro j hj1 hj32
         rw [hz2regs, hz1regs, hregs _ j hj1 hj32, hz1pc']
         congr 1
         omega
-      · rw [hz2pc, hz1c, hval _ hrs1l, opResult_add_u64, hT, Nat.mod_eq_of_lt hlt]
+      · rw [hz2pc, hz1c, hval _ hrs1l, opResult_add_u64, hT]
   -- the target is even: a multiple of 4, or `4k + 2`, where `jalr` traps and ZisK halts
   rcases (show target.toNat % 4 = 0 ∨ target.toNat % 4 = 2 by
     rw [htgt]; unfold jalrTarget; omega) with h4 | h4
@@ -1759,7 +1748,7 @@ theorem start_related (P : RvProgram) (prog : Program) (htr : Translates P prog)
     rw [ite_eq_right (by unfold ROM_ADDR at h1; unfold INPUT_ADDR INPUT_WINDOW_SIZE; omega),
       BitVec.toNat_ofNat]
     exact Nat.mod_eq_of_lt (htr.data a ▸ prog.dataByte_lt a)
-  rw [bios_start htr.hasBios he]
+  rw [bios_start htr.hasBios]
   refine ⟨?_, ?_, ?_⟩
   -- the pc: the entry
   · rw [hs.pc, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]

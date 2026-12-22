@@ -545,6 +545,22 @@ theorem rows_step (rows : Rows N prog publics m I) (hN : 0 < N) {t : ℕ} (ht : 
   · rw [ha, hc]
   · rw [hb, hc]
 
+/-- Step `t` moves the program counter to within `2³⁵` of 0. -/
+lemma rows_pc_bound (rows : Rows N prog publics m I) (hN : 0 < N) (hprog : prog.Valid) {t : ℕ}
+    (ht : t < m * N) (hs : RowStarts N prog I val input free t)
+    (hload : LoadsFrom (withFree (State.run prog input free t).mem (free t).1)
+      (withFree (State.run prog input free t).mem (free t).2)
+      (State.run prog input free t).regs (I (t / N)) (t % N)) :
+    -2 ^ 35 < (State.run prog input free (t + 1)).pc ∧
+      (State.run prog input free (t + 1)).pc < 2 ^ 35 := by
+  obtain ⟨c0, -, -, e, -⟩ := rows_step rows hN ht hs hload
+  refine State.step_pc_bound prog hprog.instr (free t) hs.1.2.1 hs.1.2.2 fun hset => ?_
+  have h1 := (rows.spec _ (Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm] at ht))).narrow (t % N)
+    (Nat.mod_lt _ hN) (by rw [hs.1.1, hprog.at_intCast hs.1.2.1 hs.1.2.2]; exact hset)
+  change (State.run prog input free (t + 1)).c < 2 ^ 32
+  rw [e]
+  simpa [limbs, h1] using c0
+
 /-- The row after `t` starts from step `t + 1`. -/
 lemma rows_next (rows : Rows N prog publics m I) (hN : 0 < N) (hprog : prog.Valid) {t : ℕ}
     (ht : t + 1 < m * N) (hs : RowStarts N prog I val input free t)
@@ -570,7 +586,7 @@ lemma rows_next (rows : Rows N prog publics m I) (hN : 0 < N) (hprog : prog.Vali
   obtain ⟨r, hr, hra⟩ := prog.addr_of_halts_false ((rows.spec _ hsm1).noHalt _ (Nat.mod_lt _ hN))
   have hb : -2 ^ 35 < (State.run prog input free (t + 1)).pc ∧
       (State.run prog input free (t + 1)).pc < 2 ^ 35 :=
-    State.step_pc_bound prog hprog.instr (free t) hs.1.2.1 hs.1.2.2
+    rows_pc_bound rows hN hprog (by omega) hs hload
   have ha := hprog.addrs r hr
   have hpc' : (State.run prog input free (t + 1)).pc = prog.addr r := by
     refine intCast_inj_of_abs_lt (p := p) ?_ ?_
@@ -1464,9 +1480,7 @@ theorem run_of_rows (rows : Rows N prog publics m I) (hprog : prog.Valid) (hN : 
   refine ⟨?_, ?_⟩
   · -- the last `next_pc` is `END_PC_ADDR` in the field, and the run's program counter is within
     -- `2³⁵` of 0
-    have hb := State.step_pc_bound prog hprog.instr (rowFree N I (m * N - 1)) hs.1.2.1 hs.1.2.2
-    change -2 ^ 35 < (State.run prog input (rowFree N I) (m * N - 1 + 1)).pc ∧
-      (State.run prog input (rowFree N I) (m * N - 1 + 1)).pc < 2 ^ 35 at hb
+    have hb := rows_pc_bound rows hN hprog hlast hs hl
     refine intCast_inj_of_abs_lt (p := p) ?_ ?_
     · rw [abs_lt]
       have : (2 : ℤ) ^ 36 < p := by exact_mod_cast hp
@@ -2604,11 +2618,12 @@ theorem ziskSystem_run (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (hN_max : N ≤ MAX
     obtain ⟨⟨⟨hpc, h0, h1⟩, -⟩, -⟩ := hrows t ht
     rw [hpc, hprog.at_intCast h0 h1]
   refine ⟨input, hin, rowFree N I, m * N, hT, hpc, hc, ?_, ?_, ?_⟩
-  · -- no step fails: no row runs a `HALT`, the fallback's too, and a computed jump's `c[1]` is 0
+  · -- no step fails: no row runs a `HALT`, the fallback's too, and every byte a row
+    -- accesses is one a memory holds
     intro t ht hfail
     obtain ⟨hs, hl⟩ := hrows t ht
     have hspec := rows.spec (t / N) (Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm] at ht))
-    unfold State.Fails at hfail
+    unfold State.Fails State.Halts State.AccessFault State.WriteFault at hfail
     rw [hat t ht] at hfail
     -- the row's accesses, through their trees
     have hj : t % N < N := Nat.mod_lt _ hN
@@ -2621,15 +2636,9 @@ theorem ziskSystem_run (N M : ℕ) (hN : 0 < N) (hM : 0 < M) (hN_max : N ≤ MAX
       obtain ⟨Lt, hLt⟩ := hrowT _ (Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm] at ht)) _ hj y hy
       exact bytes_of_tree hp (fun x hx => (ziskSystem_accessBounds hpM accepts x hx).1)
         (htree _ hLt) (hleaf _ hLt) (rowAccessesW_addr_lt hy)
-    rcases hfail with h | ⟨hset, hge⟩ | ⟨e, he, i, hi, hreg⟩ | ⟨e, he, i, hi, hram⟩
+    rcases hfail with h | ⟨e, he, i, hi, hreg⟩ | ⟨e, he, i, hi, hram⟩
     · rw [hspec.noHalt (t % N) (Nat.mod_lt _ hN)] at h
       exact absurd h (by decide)
-    · obtain ⟨c0, -, -, hrun, -⟩ := rows_step rows hN ht hs hl
-      have h1 := hspec.narrow (t % N) (Nat.mod_lt _ hN) hset
-      change 2 ^ 32 ≤ (State.run prog input (rowFree N I) (t + 1)).c at hge
-      rw [hrun] at hge
-      simp only [limbs, h1, ZMod.val_zero, mul_zero, add_zero] at hge
-      omega
     · -- an access outside the regions: each of its bytes is a byte of a memory's word
       obtain ⟨y, hy, ea, ew⟩ := rowAccess_of_access (hspec.reads _ hj) (hat t ht) hA ha0
         (fun y hy => (hbytes y hy).1) (by rw [hat t ht]; exact he)

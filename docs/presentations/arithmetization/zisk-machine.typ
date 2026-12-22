@@ -102,7 +102,7 @@
 ][
   #formula-display[
     $
-      p c' = & s dot ((c mod 2^32) + j_1) \
+      p c' = & s dot (c + j_1) \
              & + (1 - s)(p c + j_2) + "flag" dot (j_1 - j_2)
     $
   ]
@@ -131,10 +131,10 @@
 ][
   #definition-block([How a run ends], [
     - *Success*: it reaches `END_PC_ADDR`, and stays there.
-    - *Failure* (`State.Fails`): it runs a `HALT`, makes a computed jump from a result of $2^32$ or more, accesses memory outside the regions, or writes outside the RAM.
+    - *Failure* (`State.Fails`): it runs a `HALT`, accesses memory outside the regions, or writes outside the RAM.
   ])
 
   #theorem-box([What no accepted proof shows], [
-    A failure. ZisK's AIRs cannot prove a `HALT`, such a jump, or such an access: the runs ZisK proves have none (`NoFail`).
+    A failure. ZisK's AIRs cannot prove a `HALT` or such an access: the runs ZisK proves have none (`NoFail`).
   ])
 ]
