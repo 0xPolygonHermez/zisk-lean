@@ -6,10 +6,11 @@ import Zisk.RiscV.Sail.Decode
 # The Relation of a RISC-V Run to ZisK's
 
 How a state of the RISC-V machine and one of ZisK's run are related (`Related`), what the machine
-keeps along a run (`RvInv`), what the theorem assumes a program does not do (`Breaks`), and what it
-assumes of ZisK's run (`InRegionsUntil`), with the facts about them that are proved. What a RISC-V
-program is, and what it means for a ZisK program to be its transpilation, is in
-`Zisk/RiscV/Transpiler/Program.lean`.
+keeps along a run (`RvInv`), what the theorem assumes a program does not do (`Breaks`), and what the
+simulation needs of ZisK's run, that its accesses stay in its regions (`InRegionsUntil`), which
+holds as no step of it fails (`inRegionsUntil_of_noFail`), with the facts about them that are
+proved. What a RISC-V program is, and what it means for a ZisK program to be its transpilation, is
+in `Zisk/RiscV/Transpiler/Program.lean`.
 -/
 
 open PilLean

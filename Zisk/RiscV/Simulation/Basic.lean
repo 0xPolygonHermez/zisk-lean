@@ -1214,9 +1214,9 @@ theorem step_related_jalr (P : RvProgram) (prog : Program) (htr : Translates P p
 
 A load or a store accesses the bytes from `rs1` plus an offset. ZisK adds them as integers
 (`indAddr`), RISC-V modulo `2⁶⁴`; they agree because ZisK's access is in its regions
-(`indAddr_of_inRegions`), the hypothesis `InRegionsUntil` of the end-to-end theorem. The access is
-then inside one region, where the model finds it (`matching_pma_region_of_inRegions`), and it reads,
-or writes, the same bytes on both sides, but the free input, which ZisK's load sees in the step's
+(`indAddr_of_inRegions`), as in every run without failures (`inRegionsUntil_of_noFail`). The access
+is then inside one region, where the model finds it (`matching_pma_region_of_inRegions`), and it
+reads, or writes, the same bytes on both sides, but the free input, which ZisK's load sees in the step's
 free value (`loadN_withFree_eq`). The model accesses memory as machine mode, with no translation,
 since `mstatus.MPRV` and pointer masking are off: the reset leaves them so, and no step proved
 here writes `mstatus` or `mseccfg` (`RvState.Ready`).

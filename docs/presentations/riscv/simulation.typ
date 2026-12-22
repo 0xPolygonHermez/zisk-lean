@@ -66,7 +66,7 @@
   ])
 ][
   #definition-block([The other failures], [
-    - A load or store fault: ZisK's access is outside its regions, which `InRegionsUntil` rules out.
+    - A load or store fault: ZisK's access is outside its regions, or writes outside its RAM: that step fails too (`State.Fails`).
     - `ebreak` and reserved words: the transpiler makes them a `HALT`, whatever RISC-V does.
   ])
 
@@ -127,7 +127,7 @@
   #proof-block[
     Take $k = n + 1$ in `simulate_spec`.
     - *Goes on*: related to ZisK at a step $>= n$, so at `END_PC_ADDR`, where the program has no code. It breaks (`breaks_of_end`).
-    - *Failed* before: ZisK would have halted, or left its regions. `NoFail` and `InRegionsUntil` rule both out.
+    - *Failed* before: ZisK would have halted, left its regions, or written outside its RAM. `NoFail` rules all three out.
     - *Exited with code $!= 0$*: ZisK could not end without failing. It did.
 
     What is left: *exit 0 with the public outputs*, or *breaks*.

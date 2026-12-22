@@ -95,7 +95,7 @@ python3 docs/site/serve.py     # Then open http://localhost:8000
 **ZisK's arithmetization: proved for a simplified ZisK.**
 
 - **Proved:** `ziskSystem_run` for a simplified Main (one instruction per row), the program ROM, the Binary, BinaryAdd, BinaryExtension and Arith operations and their tables, and memory through Mem (RAM), InputData (program inputs), RomData (read-only program data, tied to the program by the ROM's data rows, with read-write data stored in RAM), MemAlign and MemAlignByte and their tables. Continuations are also covered for Main, Mem, InputData and RomData.
-- **Remaining:** Main's lanes, the proof values `enable_input_data` and `enable_rom_data`, and the precompiles' AIRs. The precompile AIRs are currently transcribed manually from their PIL definitions; a PIL frontend is not yet available.
+- **Remaining:** Main's lanes, the proof values `enable_input_data` and `enable_rom_data`, and the precompiles' AIRs. The AIRs are currently transcribed manually from their PIL definitions; a PIL frontend is not yet available.
 
 **The cryptographic proof system: not yet modelled.**
 

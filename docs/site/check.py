@@ -37,7 +37,7 @@ NOT_DECLARATIONS = {
     # PIL's and ZisK's own names
     "airtemplate", "ecall", "fcall", "enable_input_data", "enable_rom_data",
     # variables
-    "a", "b", "c", "n", "t", "M", "N", "prog", "hregions",
+    "a", "b", "c", "n", "t", "M", "N", "prog",
 }
 
 # The same, for one guide only.

@@ -24,7 +24,7 @@ a simulation of the RISC-V run by ZisK's:
 * **halt** (`step_halt`): on a word the transpiler makes a halt, ZisK's
   run halts, whatever the RISC-V machine does;
 * **failure** (`step_failure`): a step of the RISC-V machine that fails is matched by a step of
-  ZisK's run that halts, or that accesses memory outside ZisK's regions;
+  ZisK's run that halts, accesses memory outside ZisK's regions, or writes outside its RAM;
 * **exit** (`step_exit_success`, `step_exit_error`): an exit with code 0 is matched by ZisK's BIOS
   reaching `END_PC_ADDR` having published the words at `OUTPUT_ADDR`; an exit with another code, by
   ZisK never reaching it without failing first.
@@ -51,13 +51,8 @@ The simulation holds for any ZisK program that is the transpilation of `P` (`Tra
 `elf2rom` accepts is a payload `transpileElf` covers (`Zisk/RiscV/Transpiler/ElfFile.lean`), so
 `riscv_run` assumes nothing of the file but that ZisK's transpiler accepts it.
 
-What is not proved yet:
-
-* **That ZisK's accesses stay in its regions, and its writes in its RAM.** `step_failure` matches a
-  RISC-V access fault with a ZisK access outside the regions, or a write outside the RAM, which
-  ZisK's AIRs make unprovable (the ROM's and the input's are read-only), but `ziskSystem_run` does
-  not say so yet: it is the hypothesis `InRegionsUntil` of `riscv_run`, to be proved from the AIRs.
-* **ZisK's ROM optimizer.** `transpileElf` is ZisK's ROM before it: its passes are to be verified.
+What is not proved yet is ZisK's ROM optimizer: `transpileElf` is ZisK's ROM before it, and its
+passes are to be verified.
 -/
 
 open PilLean

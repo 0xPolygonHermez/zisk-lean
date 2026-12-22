@@ -207,7 +207,7 @@
   ])
 ][
   #proof-block[
-    The run is simulated over $NN$, with memory as a list of writes, and checked by `decide` in the kernel: 65 steps for `loopProg`. While $p c < 2^32$ it is the run in $FF_p$, and `ziskSystem_run` turns what it outputs into the public outputs.
+    The run is simulated over $NN$, with memory as a list of writes, and checked by `decide` in the kernel: 65 steps for `loopProg`. While its program counters stay non-negative it is the machine's run, and `ziskSystem_run` turns what it outputs into the public outputs.
   ]
 
   #corollary-note([Registers], [
