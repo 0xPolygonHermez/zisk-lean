@@ -97,9 +97,9 @@ has to state. Each one is handled in one of four ways:
 | # | Difference | Handled by | In the Lean | Could ZisK change it? |
 |---|---|---|---|---|
 | [1](#1-extensions-zisk-does-not-implement) | Extensions ZisK does not implement | Profile | `decode`, `Breaks` | Not needed |
-| [2](#2-a-trap-ends-the-run) | A trap ends the run | Machine | `TRAP_ADDR`, `step` | Possibly: trap to a handler |
+| [2](#2-a-trap-ends-the-run) | A trap ends the run | Machine | `TRAP_ADDR`, `Zisk.RiscV.step` | Possibly: trap to a handler |
 | [3](#3-ecall-overwrites-ra) | `ecall` overwrites `ra` | Precondition | `Breaks` | **Yes**: keep `ra`, use `mepc` |
-| [4](#4-where-a-run-starts-and-how-it-ends) | Where a run starts and how it ends | Machine | `IsStart`, `step`, `bios` | Not needed: a convention |
+| [4](#4-where-a-run-starts-and-how-it-ends) | Where a run starts and how it ends | Machine | `IsStart`, `Zisk.RiscV.step`, `Zisk.bios` | Not needed: a convention |
 | [5](#5-memory-three-regions) | Memory: three regions | Profile | `step_failure`, `State.Fails` | Not needed |
 | [6](#6-zisks-registers-live-in-the-ram) | ZisK's registers live in the RAM | Precondition (or profile) | `Breaks` | **Yes**: keep them out of the program's RAM |
 | [7](#7-csrs-are-plain-memory-cells) | CSRs are plain memory cells | Precondition | `Breaks` | Partly |
@@ -136,10 +136,7 @@ has to state. Each one is handled in one of four ways:
 - **Handled by**: the machine. It points `mtvec` outside every region, and a step that traps ends
   the run in failure. A program that relies on a trap handler (to emulate misaligned accesses, say)
   is not one ZisK can run.
-- **In the Lean**: `IsStart` sets `mtvec` to `TRAP_ADDR`; `step` reports a failure when the pc
-  lands there. Sail's exception handler, in machine mode, sends the pc to `mtvec`
-  (`interpret_exception_handler`), so a step that traps ends there (`interpret_try_step_trap`): a
-  jump to a target that is not a multiple of 4 does.
+- **In the Lean**: `IsStart` sets `mtvec` to `TRAP_ADDR`; `Zisk.RiscV.step` reports a failure when the pc lands there. Sail's exception handler, in machine mode, sends the pc to `mtvec`, so a step that traps ends there: a jump to a target that is not a multiple of 4 does.
 - **Could ZisK change it?** Possibly: ZisK already keeps `mtvec` in a CSR cell; a trap could jump
   there, as RISC-V does. Whether it is worth it depends on whether programs need handlers.
 - **Status**: verified for halts (`halt_with_error`); the machine's convention is ours.
@@ -152,7 +149,7 @@ has to state. Each one is handled in one of four ways:
   (`x1`), which the program loses.
 - **Handled by**: a precondition, for now: the program makes no `ecall` but the exit system call
   (`a7 = 93`), which does not return, so `ra` does not matter. The machine ends the run there.
-- **In the Lean**: `Breaks` assumes away any other `ecall`; `step` ends the run at the exit call.
+- **In the Lean**: `Breaks` assumes away any other `ecall`; `Zisk.RiscV.step` ends the run at the exit call.
 - **Could ZisK change it?** **Yes**: store the return address where RISC-V does (`mepc`, a CSR
   cell), or in one of ZisK's own registers (`r32`–`r39`), and leave `ra` alone. Then every `ecall`
   is RISC-V's, and the precondition goes.
@@ -168,7 +165,7 @@ has to state. Each one is handled in one of four ways:
   there, or makes the exit system call (`ecall`, `a7 = 93`) with `a0 = 0`; the output is the words
   at `OUTPUT_ADDR`.
 - **Handled by**: the machine, as conventions of the execution environment.
-- **In the Lean**: `IsStart` and `step` on the RISC-V side; on ZisK's side, the BIOS (`bios`) and
+- **In the Lean**: `IsStart` and `Zisk.RiscV.step` on the RISC-V side; on ZisK's side, the BIOS (`Zisk.bios`) and
   its theorems (`bios_start`, `bios_output`, `bios_exit_zero`, `bios_exit_halt`).
 - **Status**: verified (`core/src/rom_layout.rs`: `store("reg", 10)`, `store("reg", 11)`,
   `store_pc("reg", 1)`, `CAUSE_EXIT = 93`).
@@ -267,7 +264,7 @@ has to state. Each one is handled in one of four ways:
   both sides. Within the ROM region, a precondition: the program jumps only to its code.
 - **In the Lean**: `Breaks` assumes away running a word that is not the program's code
   (`RvProgram.code`), but returning to the BIOS. ZisK's machine cuts a computed jump's target to
-  its low 32 bits (`nextPc`), and adds `jalr`'s offset as integers. A `jalr` to `2³² + a`, for an
+  its low 32 bits (`Zisk.nextPc`), and adds `jalr`'s offset as integers. A `jalr` to `2³² + a`, for an
   address `a` of the program, would run `a` on ZisK's machine but fault on RISC-V, and one below 0
   would land at a negative address rather than near `2⁶⁴`. Neither has an accepted proof, and this
   takes no precondition: both are failures of ZisK's machine (`State.Fails`), which no step of the

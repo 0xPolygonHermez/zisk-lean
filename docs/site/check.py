@@ -11,8 +11,8 @@ after `after:` or `before:` in a `{{plan …}}` line, unless it is the id of ano
 The site resolves names the same way. A `[[Path/To/Module.lean]]` must name a module.
 
 In the guides (`GUIDES`), every name in backticks must name a declaration in the same way, or a
-module, unless it is one of `NOT_DECLARATIONS`; file names and code are not names. Every relative
-link must lead to a file or a folder, and its `#anchor`, if any, to a heading there.
+module, unless it is one of `NOT_DECLARATIONS` or of the guide's own `GUIDE_NAMES`; file names and
+code are not names. Every relative link must lead to a file or a folder, and its `#anchor`, if any, to a heading there.
 
 The check fails, and lists what it found, if anything does not.
 """
@@ -26,8 +26,9 @@ SITE = pathlib.Path(__file__).resolve().parent
 ROOT = SITE.parent.parent
 NAMED = {"decl", "list", "graph", "trust", "map"}
 
-# The guides at the root of the repository whose names and links are checked.
-GUIDES = ["README.md", "docs/READING.md", "PilLean/README.md"]
+# The guides whose names and links are checked.
+GUIDES = ["README.md", "docs/READING.md", "PilLean/README.md", "Zisk/ISA/README.md",
+          "Zisk/Airs/README.md", "Zisk/RiscV/README.md"]
 
 # What the guides put in backticks that is not a declaration of this repository.
 NOT_DECLARATIONS = {
@@ -36,12 +37,38 @@ NOT_DECLARATIONS = {
     # PIL's and ZisK's own names
     "airtemplate", "ecall", "fcall", "enable_input_data", "enable_rom_data",
     # variables
-    "c", "n", "t", "M", "N", "prog", "hregions",
+    "a", "b", "c", "n", "t", "M", "N", "prog", "hregions",
+}
+
+# The same, for one guide only.
+GUIDE_NAMES = {
+    "Zisk/ISA/README.md": {
+        # registers and operations
+        "r1", "r39", "HALT", "PUBOUT", "COPYB", "FCALL_PARAM", "FCALL", "FCALL_GET",
+        # Lean's
+        "simp",
+    },
+    "Zisk/Airs/README.md": {
+        # PIL's names, and an operation
+        "padding_size", "continuous_addresses", "stack_enabled", "SH3ADD",
+    },
+    "Zisk/RiscV/README.md": {
+        # registers and CSRs
+        "ra", "x1", "a0", "a1", "r0", "r32", "r39", "rd",
+        "mepc", "mtvec", "mstatus", "marchid", "cycle", "instret", "time",
+        # instructions
+        "lr", "sc", "mret", "csrrw", "jalr", "HALT",
+        # names in ZisK's Rust code, in ELF and in sail-riscv
+        "halt_with_error", "sc_w", "CSR_PRECOMPILED", "exec", "ro", "PF_X",
+        "sail_model_init", "pma_regions", "cancel_reservation",
+        # a program, and an extension that does not exist yet
+        "P", "Xzisk",
+    },
 }
 
 # A name in backticks: an identifier, possibly qualified, and not a file name.
 NAME = re.compile(r"[A-Za-z_][\w.']*")
-FILE = re.compile(r"\.(lean|pil|md|toml|json|py|sh|typ)$")
+FILE = re.compile(r"\.(lean|pil|rs|md|toml|json|py|sh|typ)$")
 
 
 def resolve(name, names):
@@ -69,8 +96,9 @@ def check_guides(names, modules):
     for guide in GUIDES:
         path = ROOT / guide
         text = re.sub(r"^```.*?^```", "", path.read_text(), flags=re.S | re.M)
+        others = NOT_DECLARATIONS | GUIDE_NAMES.get(guide, set())
         for ref in re.findall(r"`([^`\n]+)`", text):
-            if not NAME.fullmatch(ref) or FILE.search(ref) or ref in NOT_DECLARATIONS:
+            if not NAME.fullmatch(ref) or FILE.search(ref) or ref in others:
                 continue
             checked += 1
             if ref in modules:
@@ -130,7 +158,8 @@ def main():
         print(f"{len(errors)} of {cited} citations do not name a declaration; "
               f"{len(guide_errors)} problems in the guides.")
         if guide_errors:
-            print("A name in backticks that is not meant to be a declaration goes in NOT_DECLARATIONS.")
+            print("A name in backticks that is not meant to be a declaration goes in "
+                  "NOT_DECLARATIONS, or GUIDE_NAMES.")
         return 1
     print(f"All {cited} citations name a declaration, and the guides' {checked} names and their "
           "links are sound.")

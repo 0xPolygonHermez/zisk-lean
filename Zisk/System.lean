@@ -33,7 +33,8 @@ Over `ZMod p` for a prime `p > 2³⁶`, the system is:
 * The binary table, on the binary table bus, and the binary extension table, on its own.
 * The arithmetic table, the combinations of flags of each multiplication and division, on its bus,
   and the arithmetic range table, the ranges of Arith's chunks and carries, on its own.
-* The ROM of a program, its instructions at their addresses, on the ROM bus.
+* The ROM of a program, its instructions at their addresses, on the ROM bus; it also writes the
+  program's data into memory, on the memory bus.
 * `BinaryAdd`, which proves `OP_ADD` operations on the operation bus.
 * `Binary`, which proves the 64-bit operations of the binary table (`aluOps`: additions and
   subtractions, comparisons, minimums and maximums, bitwise operations, `SH*ADD`, `BREV8`, …) and
@@ -58,6 +59,9 @@ Over `ZMod p` for a prime `p > 2³⁶`, the system is:
 * `InputData`, with `M` rows per instance, which proves the reads of the run's input on the memory
   bus, as a list sorted by address, the first read of each address free and the others repeating it,
   in segments chained on the same continuation bus, apart from the RAM's by their `base_address`.
+* `RomData`, with `M` rows per instance, which proves the reads of the program's read-only data on
+  the memory bus, each address's value set by an initialization that only the ROM pulls, in segments
+  chained on a continuation bus of their own.
 * `MemAlignByte`, which proves Main's accesses of one byte from the words that hold them, and
   `MemAlign`, with its ROM, which proves accesses of 1, 2, 4 or 8 bytes at any byte, from the one or
   two words they touch. Both relay on the memory bus: each op pushes an access and pulls the words
@@ -68,14 +72,18 @@ Over `ZMod p` for a prime `p > 2³⁶`, the system is:
 * Two global terms on the memory continuation bus, one per region,
   `[base_address, 0, 1, internal_base_address, 0, 0, 0]`: the RAM's log starts empty, and the
   input's reads start at its first word, whose value is 0.
+* One global term on RomData's continuation bus, `[0, 1, 0, 0, 0]`: where its segments start.
+* One global term per register `r1` to `r39` on the memory bus, `[MEMORY_REG_OP, r, 0, 8, 0, 0]`:
+  the register holds 0 at step 0, where its chain of accesses starts.
 * One global term per public output on the operation bus, `[OP_PUBOUT, i, 0, output_i, output_i]`:
   a `PUBOUT` to index `i` may only write the public output `i`, the public inputs `2i`, `2i + 1`.
 
 The prover may use any number of instances of every AIR, tables included, and soundness holds
 whatever their numbers. For most AIRs that changes nothing: more instances only add more true
-messages. For Main, Mem and InputData it matters, since each instance is one segment, and the
-segments must chain into one. The memory and continuation buses carry no predicate: they
-are the system's counted buses. Main, Mem and InputData declare what they push and pull there, and System
+messages. For Main, Mem, InputData and RomData it matters, since each instance is one segment, and
+the segments of each must chain into one. The memory and continuation buses carry no predicate: they
+are the system's counted buses. The AIRs that use them (Main, the ROM, the memories, MemAlignByte
+and MemAlign) declare what they push and pull there, and System
 Soundness gives that, on each, the messages pushed are the messages pulled, up to order
 (`ziskSystem_matched`). What that means for the segments and the run is in `Zisk.Segments`,
 `Zisk.MemoryBus` and `Zisk.Correct`.

@@ -29,21 +29,9 @@ small examples of the framework, one feature each, in [`Examples/`](../Examples)
 What “the program ran” means for ZisK: a small interpreter, which plays the role of ZisK's ISA
 specification.
 
-- [`Memory.lean`](../Zisk/ISA/Memory.lean): the regions of memory (the input data's, the ROM's and
-  the RAM), memory as bytes, reading and writing a value of a few bytes (`loadN`, `storeN`) or a
-  word (`load8`, `store8`), and the memory a load sees (`withFree`).
-- [`Instr.lean`](../Zisk/ISA/Instr.lean): an instruction (`Instr`), when it is valid
-  (`Instr.Valid`), and the one the machine runs where the program has none (`Instr.fallback`).
-- [`Program.lean`](../Zisk/ISA/Program.lean): a program's data (`DataRow`), a program (`Program`,
-  `Program.Valid`) and the instruction at an address (`Program.at`).
-- [`Machine.lean`](../Zisk/ISA/Machine.lean): the state (`State`), the memory the run starts with (`bootMem`),
-  one step (`State.step`), and the outputs.
-- [`Opcodes.lean`](../Zisk/ISA/Opcodes.lean) and [`Operations.lean`](../Zisk/ISA/Operations.lean): the
-  op codes, and what each operation computes and says about the public outputs.
-- [`Bios.lean`](../Zisk/ISA/Bios.lean): ZisK's BIOS, the instructions every program starts and
-  ends with (`Zisk.bios`), and what a run does there (`bios_start`, `bios_output`, `bios_end`).
-  Part I needs only that it is part of the program; Part II goes through it at the start and at
-  the exit.
+Read [`Zisk/ISA/README.md`](../Zisk/ISA/README.md): it explains the machine, and goes through its
+files in order. What matters most for the rest is the state (`State`), one step (`State.step`), a
+run (`State.run`), and when a step fails (`State.Fails`).
 
 # Part I: ZisK's Arithmetization
 
@@ -77,7 +65,6 @@ To see how a PIL `airtemplate` becomes an AIR, read [`Examples/IsZero.lean`](../
 - `Air.interactions` lists what an instance puts on the buses: every row term on every row, then
   every instance term once.
 - `BalancedInteractions`: on a bus, the multiplicities of each message add up to zero.
-  would balance with no push.
 - `System`, `System.Witness` and `System.Accepts`: a system is a list of AIRs and global terms; a
   witness has any number of instances of each AIR; the verifier accepts, when all constraints hold and every bus balances.
 
@@ -124,27 +111,9 @@ by range-checking 16-bit limbs, and shows the false push an unchecked result all
 only its `.system`: the list of AIRs, built from the program, and the global terms. At this point
 you have read every trusted definition except the AIRs themselves.
 
-**5. The AIRs.** Each AIR is a transcription of ZisK's PIL, and checking it is a comparison. For
-each one, put side by side its PIL, its Lean value, and the “Differences from ZisK” section of its
-docstring. Smallest first:
-
-| AIR | Lean | PIL |
-|---|---|---|
-| Range tables | `rangeTableAir`, `dualRangeAir` | quoted in [`PilLean/Std/RangeTable.lean`](../PilLean/Std/RangeTable.lean), [`Zisk/Airs/DualRange.lean`](../Zisk/Airs/DualRange.lean) |
-| ROM | `romAir` | quoted in [`Zisk/Airs/Rom.lean`](../Zisk/Airs/Rom.lean) |
-| BinaryAdd | `binaryAddAir` | [`binary_add.pil`](../Zisk/Airs/Binary/pil/binary_add.pil) |
-| Binary | `binaryAir`, `binaryTableAir` | [`binary.pil`](../Zisk/Airs/Binary/pil/binary.pil), [`binary_table.pil`](../Zisk/Airs/Binary/pil/binary_table.pil) |
-| BinaryExtension | `binaryExtensionAir`, `binaryExtensionTableAir` | [`binary_extension.pil`](../Zisk/Airs/Binary/pil/binary_extension.pil), [`binary_extension_table.pil`](../Zisk/Airs/Binary/pil/binary_extension_table.pil) |
-| Arith | `arithAir`, `arithTableAir`, `arithRangeTableAir` | [`Arith/pil/`](../Zisk/Airs/Arith/pil) |
-| Main | `mainAir` | quoted in [`Zisk/Airs/Main.lean`](../Zisk/Airs/Main.lean) |
-| Mem | `memAir` | [`mem.pil`](../Zisk/Airs/Mem/pil/mem.pil) |
-| InputData | `inputDataAir` | [`input_data.pil`](../Zisk/Airs/Mem/pil/input_data.pil) |
-| RomData | `romDataAir` | [`rom_data.pil`](../Zisk/Airs/Mem/pil/rom_data.pil) |
-| MemAlignByte | `memAlignByteAir` | [`mem_align_byte.pil`](../Zisk/Airs/Mem/pil/mem_align_byte.pil) |
-| MemAlign | `memAlignAir`, `memAlignRomAir` | [`mem_align.pil`](../Zisk/Airs/Mem/pil/mem_align.pil), [`mem_align_rom.pil`](../Zisk/Airs/Mem/pil/mem_align_rom.pil) |
-
-The tables' fixed columns are Lean functions written from ZisK's generators, so they are part of
-the comparison too (`binaryTable`, `extOut`, `arithTableRows`).
+**5. The AIRs.** Read [`Zisk/Airs/README.md`](../Zisk/Airs/README.md): how the AIRs fit together, a
+table of each AIR with its Lean value and its PIL, smallest first, and where they differ from
+ZisK's. Each AIR is a transcription of ZisK's PIL, and checking it is a comparison of the two.
 
 **6. The intermediate specs.** These are not trusted: a wrong one would make a proof fail, not the
 theorem lie. But they are the skeleton of the proof, and reading them first makes the proofs
