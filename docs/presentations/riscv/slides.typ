@@ -64,7 +64,6 @@
 ]
 
 #include "zisk-machine.typ"
-#include "trust.typ"
 #include "machines.typ"
 #include "simulation.typ"
 #include "instruction.typ"

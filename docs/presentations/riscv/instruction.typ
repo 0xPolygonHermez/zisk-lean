@@ -10,15 +10,15 @@
 
 #cols(columns: (1fr, 1fr, 1fr), gutter: 0.9em)[
   #definition-block([1\. Sail decodes it], [
-    The word at the pc, which the ROM holds, decodes to the instruction our decoder read (`sail_decode_reg`).
+    The word at the pc, which the ROM holds, decodes to the instruction our decoder read.
   ])
 ][
   #definition-block([2\. Sail executes it], [
-    It writes `rd` with RISC-V's value of the operation, `sailRFun`, and moves the pc 4 bytes on (`interpret_execute_sailR`).
+    It writes `rd` with RISC-V's value of the operation and moves the pc 4 bytes on.
   ])
 ][
   #definition-block([3\. ZisK agrees], [
-    The transpiled instruction computes the same value (`opResult_sailRFun`), writes the same register, moves the pc by 4.
+    The transpiled instruction computes the same value, writes the same register, moves the pc by 4.
   ])
 ]
 
@@ -29,13 +29,13 @@
     One per encoding, tried in order: a guard on the word's bits, then the instruction, or nothing if its extension is off.
 
     A proof walks the chain from its head:
-    - every clause before the instruction's *decodes nothing*: its guard fails, or its extension is off (tactic `sail_walk`);
-    - the instruction's own clause *decodes it*: its guard holds, and its body reads the word's fields (tactic `sail_decode`).
+    - every clause before the instruction's *decodes nothing*: its guard fails, or its extension is off;
+    - the instruction's own clause *decodes it*: its guard holds, and its body reads the word's fields.
   ])
 ][
   #example-panel([Where the walk is not plain], [
-    - The prefetches of Zicbop come before `ori`, and their guard holds on some `ori` to `x0`. Zicbop is off, so they decode nothing (`skip_zicbop`).
-    - RV32's `zext.h` matches some words of `pack` from `x0`. On RV64 it decodes nothing (`skip_rv32`).
+    - The prefetches of Zicbop come before `ori`, and their guard holds on some `ori` to `x0`. Zicbop is off, so they decode nothing.
+    - RV32's `zext.h` matches some words of `pack` from `x0`. On RV64 it decodes nothing.
   ])
 
   #corollary-note([Why this matters], [
@@ -61,8 +61,8 @@
   ```
 ][
   #definition-block([Two sides], [
-    - ZisK's operations (`opResult`) are functions on natural numbers, as its AIRs compute them.
-    - RISC-V's (`sailRFun`, through `riscv-lean`) are on 64-bit vectors.
+    - ZisK's operations are functions on natural numbers, as its AIRs compute them.
+    - RISC-V's are on 64-bit vectors.
   ])
 
   #corollary-note([Where the transpiler is checked], [
