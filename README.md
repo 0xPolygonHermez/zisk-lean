@@ -110,7 +110,7 @@ Bus balance is currently assumed, rather than established through LogUp. The res
 | [LeanRV64D](https://github.com/0xPolygonHermez/sail-riscv-zisk-lean) | `0xPolygonHermez/sail-riscv-zisk-lean:4a596b5` | [sail-riscv](https://github.com/riscv/sail-riscv), the official RISC-V model, generated to Lean on ZisK's profile |
 | [RISCV](https://github.com/0xPolygonHermez/riscv-lean/tree/zisk-lean-4.36) | `0xPolygonHermez/riscv-lean:9d2c9fc` | [riscv-lean](https://github.com/opencompl/riscv-lean), the hand-polished RISC-V model, proven equivalent to the official one |
 | [Sail](https://github.com/rems-project/lean-sail) | `rems-project/lean-sail:v10` | [Sail](https://github.com/rems-project/sail)'s Lean library, which the generated model imports |
-| [ZisK](https://github.com/0xPolygonHermez/zisk/releases/tag/v1.5.0) | `0xPolygonHermez/zisk:v1.5.0` | Not a Lake dependency: the ZisK the model follows |
+| [ZisK](https://github.com/0xPolygonHermez/zisk/releases/tag/v1.5.0-alpha) | `0xPolygonHermez/zisk:v1.5.0-alpha` | Not a Lake dependency: the ZisK the model follows |
 
 ## Acknowledgements
 
