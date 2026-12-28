@@ -150,11 +150,12 @@ has to state. Each one is handled in one of four ways:
 
 - **RISC-V**: `ecall` raises an environment-call exception and changes no general register; the
   execution environment answers it, and its handler returns with `mret` to `mepc`.
-- **ZisK**: `ecall` stores the address after it in `mepc`'s cell (`MEPC_ADDR`) and jumps to the
-  BIOS's handler. The exit system call (`a7 = 93`) ends the run; any other does nothing, and the
-  handler returns to the address in `mepc`'s cell. No general register changes. RISC-V's `mepc`
-  would hold the address of the `ecall` itself, but no program sees the difference, as none
-  accesses a CSR (see [7](#7-csrs-are-plain-memory-cells)).
+- **ZisK**: `ecall` stores its own address in `mepc`'s cell (`MEPC_ADDR`), as RISC-V does, and
+  jumps to the BIOS's handler. The exit system call (`a7 = 93`) ends the run; any other does
+  nothing, and the handler returns to 4 past the address in `mepc`'s cell, as a RISC-V handler
+  advances `mepc` before `mret`. No general register changes. A RISC-V trap also writes `mcause`,
+  `mtval` and `mstatus`, which ZisK does not, but no program sees the difference, as none accesses
+  a CSR (see [7](#7-csrs-are-plain-memory-cells)).
 - **Handled by**: the machine, as the execution environment's answer: the exit system call ends
   the run, and any other does nothing, the program going on at the next instruction.
 - **In the Lean**: `Zisk.RiscV.step` answers `ecall` so; `ecall_return_related` matches a system

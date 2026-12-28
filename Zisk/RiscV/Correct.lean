@@ -108,10 +108,10 @@ lemma InRegionsUntil.mono {prog : Program} {input : ℕ → ℕ} {zfree : ℕ �
   fun k hk => h k (by omega)
 
 /-- A step of ZisK's run on the transpilation of `ecall`: to the BIOS's handler, the registers as
-they were, and the address after it stored at `MEPC_ADDR`. -/
+they were, and its own address stored at `MEPC_ADDR`. -/
 lemma State.step_ecall (prog : Program) (f : ℕ × ℕ) (z : State) (hat : prog.at z.pc = ecall) :
     (State.step prog f z).pc = (ECALL_HANDLER_ADDR : ℤ) ∧
-      (State.step prog f z).mem = store8 z.mem MEPC_ADDR (z.pc.toNat + 4) ∧
+      (State.step prog f z).mem = store8 z.mem MEPC_ADDR z.pc.toNat ∧
       (State.step prog f z).regs = z.regs := by
   unfold State.step
   simp only [hat, ecall]
@@ -126,7 +126,7 @@ lemma State.step_ecall (prog : Program) (f : ℕ × ℕ) (z : State) (hat : prog
 
 /-- **Any other system call.** A system call of the machine other than the exit, which goes on at
 the next instruction, is matched by ZisK's run three steps on: the transpiled `ecall`, which stores
-the address after it at `MEPC_ADDR`, then the BIOS's handler, which returns there. The states stay
+its own address at `MEPC_ADDR`, then the BIOS's handler, which returns 4 past it. The states stay
 related, as the word at `MEPC_ADDR` is in the system area. -/
 theorem ecall_return_related (P : RvProgram) (prog : Program) (htr : Translates P prog)
     (input : ℕ → ℕ) (zfree : ℕ → ℕ × ℕ) (s : RvState) (t : ℕ)
@@ -138,7 +138,7 @@ theorem ecall_return_related (P : RvProgram) (prog : Program) (htr : Translates 
   have hat := at_pc_of_translate htr hrel hcode (inst := .ecall) rfl ecall
     (fun ia => by simp [translate])
   obtain ⟨e1, m1, r1⟩ := State.step_ecall prog (zfree t) _ hat
-  -- the pc is in the ROM, so the address after it is too
+  -- the pc is in the ROM, so the address after it does not overflow
   obtain ⟨-, hhi, -⟩ := P.code_in_rom _ _ hcode
   have hz : (State.run prog input zfree t).pc.toNat = (s.regs .PC).toNat := by
     rw [← hrel.pc]
@@ -146,7 +146,7 @@ theorem ecall_return_related (P : RvProgram) (prog : Program) (htr : Translates 
   have hpc4 : (s.regs .PC).toNat + 4 < 2 ^ 64 := by
     unfold ROM_ADDR ROM_SIZE at hhi
     omega
-  -- the handler: not the exit call, so it returns to the word at `MEPC_ADDR`
+  -- the handler: not the exit call, so it returns to 4 past the word at `MEPC_ADDR`
   have h17' : (State.run prog input zfree (t + 1)).regs 17 ≠ CAUSE_EXIT := by
     rw [State.run, r1, ← hrel.regs 17 (by decide) (by decide)]
     intro h
@@ -154,11 +154,11 @@ theorem ecall_return_related (P : RvProgram) (prog : Program) (htr : Translates 
   obtain ⟨e3, m3, r3⟩ := bios_ecall_return hb (by rw [State.run]; exact e1) h17'
   rw [show t + 1 + 2 = t + 3 from rfl] at e3 m3 r3
   have m1' : (State.run prog input zfree (t + 1)).mem =
-      store8 (State.run prog input zfree t).mem MEPC_ADDR ((s.regs .PC).toNat + 4) := by
+      store8 (State.run prog input zfree t).mem MEPC_ADDR (s.regs .PC).toNat := by
     rw [State.run, m1, hz]
   refine ⟨⟨?_, fun i hi1 hi32 => ?_, fun a ha hsys => ?_⟩, ⟨?_, ?_, ?_⟩⟩
   -- the pc: the address after the `ecall`
-  · rw [e3, m1', load8_store8_self _ _ hpc4]
+  · rw [e3, m1', load8_store8_self _ _ (s.regs .PC).isLt]
     simp [RvState.set, BitVec.toNat_add]
     omega
   -- the registers: as they were
@@ -348,14 +348,14 @@ lemma exit_ecall {P : RvProgram} {s : RvState} {fi : BitVec 64}
     · simp at hstep
 
 /-- The ZisK state after the transpiled `ecall` of a related state: at the BIOS's handler, with
-`a7` and `a0` the machine's, and its memory with the address after the `ecall` at `MEPC_ADDR`. -/
+`a7` and `a0` the machine's, and its memory with the address of the `ecall` at `MEPC_ADDR`. -/
 lemma ecall_related (P : RvProgram) (prog : Program) (htr : Translates P prog) (input : ℕ → ℕ) (zfree : ℕ → ℕ × ℕ) (s : RvState) (t : ℕ)
     (hrel : Related s (State.run prog input zfree t))
     (hcode : P.code (s.regs .PC).toNat = some 0x00000073) :
     (State.run prog input zfree (t + 1)).pc = (ECALL_HANDLER_ADDR : ℤ) ∧
       (State.run prog input zfree (t + 1)).mem =
         store8 (State.run prog input zfree t).mem MEPC_ADDR
-          ((State.run prog input zfree t).pc.toNat + 4) ∧
+          (State.run prog input zfree t).pc.toNat ∧
       (State.run prog input zfree (t + 1)).regs 17 = (s.regs .x17).toNat ∧
       (State.run prog input zfree (t + 1)).regs 10 = (s.regs .x10).toNat := by
   have hat := at_pc_of_translate htr hrel hcode (inst := .ecall) rfl ecall
@@ -406,7 +406,7 @@ theorem step_exit_success (P : RvProgram) (prog : Program) (htr : Translates P p
     refine ⟨t + 1 + 2, by omega, publishesFrom_of_return hb e3, fun i hi => ?_⟩
     -- the word at `MEPC_ADDR` is below the output
     have hd := load8_store8_of_disjoint (State.run prog input zfree t).mem
-      ((State.run prog input zfree t).pc.toNat + 4) (a := MEPC_ADDR) (b := OUTPUT_ADDR + 8 * i)
+      (State.run prog input zfree t).pc.toNat (a := MEPC_ADDR) (b := OUTPUT_ADDR + 8 * i)
       (.inl (by unfold MEPC_ADDR CSR_ADDR OUTPUT_ADDR SYS_SIZE; omega))
     unfold load8 at hd
     rw [m3, m1, hd]

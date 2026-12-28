@@ -55,7 +55,7 @@ GUIDE_NAMES = {
     "Zisk/RiscV/README.md": {
         # registers and CSRs
         "ra", "x1", "a0", "a1", "r0", "r32", "r39", "rd",
-        "mepc", "mtvec", "mstatus", "marchid", "cycle", "instret", "time",
+        "mepc", "mtvec", "mstatus", "mcause", "mtval", "marchid", "cycle", "instret", "time",
         # instructions
         "lr", "sc", "mret", "csrrw", "jalr", "HALT",
         # names in ZisK's Rust code, in ELF and in sail-riscv

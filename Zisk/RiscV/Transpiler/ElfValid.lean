@@ -30,9 +30,10 @@ lemma translate_shape (w pc ia : ℕ) (inst : Inst) :
   | _ => simp [translate]
 
 /-- An instruction of a translation that stores its return address stores the address of the next
-word. -/
+word, or, for `ecall`, of its own. -/
 lemma translate_storePc (w pc ia : ℕ) (inst : Inst) :
-    ∀ e ∈ translate w pc ia inst, e.2.storePc = true → (e.1 : ℤ) + e.2.jmp2 = pc + 4 := by
+    ∀ e ∈ translate w pc ia inst, e.2.storePc = true →
+      (e.1 : ℤ) + e.2.jmp2 = pc + 4 ∨ (e.1 : ℤ) + e.2.jmp2 = pc := by
   cases inst with
   | r op =>
     cases op <;> simp [translate, twoSteps, registerOp, zextRs1, addScratch, shAddScratch, instr]
@@ -135,10 +136,10 @@ lemma transpileCode_valid : ∀ (ws : List (ℕ × ℕ)) (ia : ℕ), (∀ x ∈ 
       · exact translate_valid w (hws _ List.mem_cons_self) (by omega) _ e he
       · exact transpileCode_valid ws _ hws' (by omega) e he
 
-/-- An instruction of the code that stores its return address stores the address of the word after
-one of the code. -/
+/-- An instruction of the code that stores its return address stores the address of a word of the
+code, or of the word after one. -/
 lemma transpileCode_storePc : ∀ (ws : List (ℕ × ℕ)) (ia : ℕ), ∀ e ∈ transpileCode ws ia,
-    e.2.storePc = true → ∃ x ∈ ws, (e.1 : ℤ) + e.2.jmp2 = x.1 + 4
+    e.2.storePc = true → ∃ x ∈ ws, (e.1 : ℤ) + e.2.jmp2 = x.1 + 4 ∨ (e.1 : ℤ) + e.2.jmp2 = x.1
   | [], _ => by simp [transpileCode]
   | (a, w) :: ws, ia => by
     unfold transpileCode

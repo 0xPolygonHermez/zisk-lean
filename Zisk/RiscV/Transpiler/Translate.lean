@@ -123,7 +123,7 @@ def jalr (pc ia : ℕ) : List (ℕ × Instr) :=
 
 /-- `ecall`. -/
 def ecall : Instr :=
-  instr OP_COPYB (.imm 0) (.imm ECALL_HANDLER_ADDR) (.mem MEPC_ADDR) 0 4 (setPc := true)
+  instr OP_COPYB (.imm 0) (.imm ECALL_HANDLER_ADDR) (.mem MEPC_ADDR) 0 0 (setPc := true)
     (storePc := true)
 
 end Translations
