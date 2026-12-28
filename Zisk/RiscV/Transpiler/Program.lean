@@ -46,7 +46,7 @@ def RvProgram.mem0 (P : RvProgram) (input : ℕ → ℕ) : ℕ → BitVec 8 := f
 structure Translates (P : RvProgram) (prog : Program) : Prop where
   /-- Each instruction of `P` our decoder reads is translated in `prog`. A word it does not read,
   which a run of `P` cannot reach without breaking (`Breaks`), asks for nothing: the code of a
-  real program holds such words (atomics, CSR instructions, padding) whether it runs them or not. -/
+  real program holds such words (CSR instructions, padding) whether it runs them or not. -/
   code : ∀ a w inst, P.code a = some w → decode w = some inst →
     ∃ ia, ∀ e ∈ translate w a ia inst, prog.atNat e.1 = e.2
   /-- `prog` starts its memory with `P`'s bytes. -/

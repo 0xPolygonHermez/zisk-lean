@@ -99,7 +99,7 @@ lemma RvState.Ready.endStep {s : RvState} (h : s.Ready) : s.endStep.Ready := by
 the pc is at `TRAP_ADDR`, and goes on otherwise. -/
 lemma step_ok {ra0 fi : BitVec 64} {pick : (n : ℕ) → 0 < n → Fin n} {s s' S : RvState}
     {st : RvStatus} {b : Bool} (hra : s.regs .PC ≠ ra0)
-    (hw : ¬ (s.word = ECALL ∧ s.regs .x17 = SYS_EXIT))
+    (hw : s.word ≠ ECALL)
     (h : interpret fi pick (try_step 0 false) s = .ok b S)
     (hstep : step ra0 fi pick s = (st, s')) :
     s' = S ∧ st = if s'.regs .PC = TRAP_ADDR then .failure else .running := by
@@ -284,7 +284,7 @@ theorem step_related_reg (op : ROp) (hop : op ∈ regOps) (P : RvProgram) (prog 
   have hecall : s.word ≠ ECALL := by
     intro h; rw [h] at hword; subst hword
     simp [ECALL, opcode, bits] at h51
-  obtain ⟨hs', hst⟩ := step_ok hra (fun h => hecall h.1) htry hstep
+  obtain ⟨hs', hst⟩ := step_ok hra hecall htry hstep
   -- the state the instruction leaves
   have hrd : (s.word.extractLsb 11 7).toNat = rd w := by rw [extractLsb_toNat, hword]; rfl
   have hrs1 : (s.word.extractLsb 19 15).toNat = rs1 w := by rw [extractLsb_toNat, hword]; rfl
@@ -435,7 +435,7 @@ theorem step_related_jal (P : RvProgram) (prog : Program) (htr : Translates P pr
   · obtain ⟨S, hS, hpc⟩ := interpret_try_step_trap_here (fi := fiOf zfree t) (pick := pick) s hr
       hinv.mtvec ⟨hlo, hhi⟩ hal hrvc _ hdec
       (interpret_execute_jal_trap _ _ _ (by rw [hTpc, htarget]; exact h4))
-    obtain ⟨rfl, hst⟩ := step_ok hra (fun h => hecall h.1) hS hstep
+    obtain ⟨rfl, hst⟩ := step_ok hra hecall hS hstep
     exact .inr ⟨status_failure hst hpc, halts_of_val htr hzt (.inl h4)⟩
   left
   obtain ⟨h0, h1⟩ := access_low_of_mod_four target h4
@@ -460,7 +460,7 @@ theorem step_related_jal (P : RvProgram) (prog : Program) (htr : Translates P pr
     unfold ROM_ADDR ROM_SIZE at hhi
     simp [BitVec.addInt]
     omega
-  obtain ⟨hs', hst⟩ := step_ok hra (fun h => hecall h.1) htry hstep
+  obtain ⟨hs', hst⟩ := step_ok hra hecall htry hstep
   -- the state the instruction leaves
   have hrd : (s.word.extractLsb 11 7).toNat = rd w := by rw [extractLsb_toNat, hword]; rfl
   rw [hrd] at hs'
@@ -590,7 +590,7 @@ theorem step_related_branch (op : BOp) (P : RvProgram) (prog : Program)
       hinv.mtvec ⟨hlo, hhi⟩ hal hrvc _ hdec
       (interpret_execute_btype_trap _ _ _ _ _ (by rw [ht1x, ht1x, hrs1, hrs2]; exact hb)
         (by rw [hTpc, htarget]; exact h))
-    obtain ⟨rfl, hst⟩ := step_ok hra (fun h => hecall h.1) hS hstep
+    obtain ⟨rfl, hst⟩ := step_ok hra hecall hS hstep
     refine .inr ⟨status_failure hst hpc, halts_of_val htr ?_ (.inl h)⟩
     rw [hzpc', ite_eq_left hb, htgt, Int.toNat_of_nonneg hpos]
   left
@@ -630,7 +630,7 @@ theorem step_related_branch (op : BOp) (P : RvProgram) (prog : Program)
     unfold ROM_ADDR ROM_SIZE at hhi
     simp [BitVec.addInt]
     omega
-  obtain ⟨hs', hst⟩ := step_ok hra (fun h => hecall h.1) htry hstep
+  obtain ⟨hs', hst⟩ := step_ok hra hecall htry hstep
   subst hs'
   have hn : (s.beginStep.set .nextPC npc).regs .nextPC = npc :=
     Function.update_self (f := s.beginStep.regs) (a := Register.nextPC) _
@@ -795,7 +795,7 @@ theorem step_related_uw (op : ROp) (hop : op ∈ uwOps) (P : RvProgram) (prog : 
   have hecall : s.word ≠ ECALL := by
     intro h; rw [h] at hword; subst hword
     simp [ECALL, opcode, bits] at h59
-  obtain ⟨hs', hst⟩ := step_ok hra (fun h => hecall h.1) htry hstep
+  obtain ⟨hs', hst⟩ := step_ok hra hecall htry hstep
   -- the state the instruction leaves
   have hrd : (s.word.extractLsb 11 7).toNat = rd w := by rw [extractLsb_toNat, hword]; rfl
   have hrs1 : (s.word.extractLsb 19 15).toNat = rs1 w := by rw [extractLsb_toNat, hword]; rfl
@@ -1140,7 +1140,7 @@ theorem step_related_jalr (P : RvProgram) (prog : Program) (htr : Translates P p
   · obtain ⟨S, hS, hpc⟩ := interpret_try_step_trap_here (fi := fiOf zfree t) (pick := pick) s hr
       hinv.mtvec ⟨hlo, hhi⟩ hal hrvc _ hdec
       (interpret_execute_jalr_trap _ _ _ _ (by rw [ht1x, hrs1, htarget']; exact h4))
-    obtain ⟨rfl, hst⟩ := step_ok hra (fun h => hecall h.1) hS hstep
+    obtain ⟨rfl, hst⟩ := step_ok hra hecall hS hstep
     exact .inr ⟨status_failure hst hpc, halts_of_val htr (a := target.toNat) (by rw [hzp, htgt]) (.inl h4)⟩
   obtain ⟨h0, h1⟩ := access_low_of_mod_four target h4
   -- `jalr` jumps and writes `x rd`
@@ -1165,7 +1165,7 @@ theorem step_related_jalr (P : RvProgram) (prog : Program) (htr : Translates P p
     unfold ROM_ADDR ROM_SIZE at hhi
     simp [BitVec.addInt]
     omega
-  obtain ⟨hs', hst⟩ := step_ok hra (fun h => hecall h.1) htry hstep
+  obtain ⟨hs', hst⟩ := step_ok hra hecall htry hstep
   -- the state the instruction leaves
   rw [hrd] at hs'
   have hnext := hs'' (rd w) (BitVec.addInt (s.regs .PC) 4)
@@ -1435,9 +1435,9 @@ theorem step_related_load (op : LOp) (P : RvProgram) (prog : Program) (htr : Tra
     simp only [memAccess, hdecode, ← hAdef, indAddr, u64]
     rw [Int.emod_eq_of_lt hA0 hlt]
   have hsys : ¬ TouchesSystemArea A op.zop.2 := fun h =>
-    hok (Or.inr (Or.inr (Or.inr ⟨w, A, op.zop.2, hcode, hmacc, Or.inl h⟩)))
+    hok (Or.inr (Or.inr ⟨w, A, op.zop.2, hcode, hmacc, Or.inl h⟩))
   have hpart : ¬ PartlyFreeInput A op.zop.2 := fun h =>
-    hok (Or.inr (Or.inr (Or.inr ⟨w, A, op.zop.2, hcode, hmacc, Or.inr h⟩)))
+    hok (Or.inr (Or.inr ⟨w, A, op.zop.2, hcode, hmacc, Or.inr h⟩))
   -- the model's step: the word decodes to the load, which writes `x rd`
   have hrvc : s.word.extractLsb 1 0 = 0b11#2 := field_eq (by
     rw [hword]; unfold opcode bits at h3; unfold bits; omega)
@@ -1481,7 +1481,7 @@ theorem step_related_load (op : LOp) (P : RvProgram) (prog : Program) (htr : Tra
   have hecall : s.word ≠ ECALL := by
     intro h; rw [h] at hword; subst hword
     simp [ECALL, opcode, bits] at h3
-  obtain ⟨hs', hst⟩ := step_ok hra (fun h => hecall h.1) htry hstep
+  obtain ⟨hs', hst⟩ := step_ok hra hecall htry hstep
   -- the state the load leaves
   have hnext := hs'' (rd w) v
   generalize hS : (s.beginStep.set .nextPC (BitVec.addInt (s.regs .PC) 4)).setX (rd w) v = s2
@@ -1650,7 +1650,7 @@ theorem step_related_store (op : SOp) (P : RvProgram) (prog : Program) (htr : Tr
   have hecall : s.word ≠ ECALL := by
     intro h; rw [h] at hword; subst hword
     simp [ECALL, opcode, bits] at h35
-  obtain ⟨hs', hst⟩ := step_ok hra (fun h => hecall h.1) htry hstep
+  obtain ⟨hs', hst⟩ := step_ok hra hecall htry hstep
   subst hs'
   have hTn : T.regs .nextPC = BitVec.addInt (s.regs .PC) 4 :=
     Function.update_self (f := s.beginStep.regs) (a := Register.nextPC) _

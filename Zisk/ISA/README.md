@@ -6,15 +6,19 @@ ZisK's ISA specification: the instructions, what each operation computes, and wh
 ## The Machine in Brief
 
 A state (`State`) is what the machine keeps from one instruction to the next: the program counter,
-the last result `c`, the memory, and the registers `r1` to `r39`. One step (`State.step`):
+the last result `c`, the memory, and the registers `r1` to `r39`. The operands `a` and `b`, the
+result `c` and every register hold a word: 8 bytes, a number below `2⁶⁴` (`State.WellFormed`).
+One step (`State.step`):
 
 1. **Fetch**: take the instruction at the program counter (`Program.at`). Where the program has
    none, it is a `HALT` (`Instr.fallback`).
 2. **Read** the operands `a` and `b` (`Instr.srcA`, `Instr.srcB`). Each is an immediate, a word of
-   memory, a register or the last result; `b` may also be loaded from an address relative to `a`.
+   memory, a register or the last result; `b` may also be loaded from an address relative to `a`,
+   a value of 1, 2, 4 or 8 bytes (`Instr.indWidth`).
 3. **Compute** the result `c` and a flag (`Instr.result`, `Instr.flag`).
 4. **Store** `c`, or a return address, to memory or to a register, if the instruction does
-   (`Instr.storeValue`, `Instr.store`, `Instr.storeRegs`).
+   (`Instr.storeValue`, `Instr.store`, `Instr.storeRegs`). Like `b`, it may also go to an address
+   relative to `a`, as a value of 1, 2, 4 or 8 bytes.
 5. **Jump** (`Zisk.nextPc`): by the first offset if the flag is set, by the second if not; or, for a
    computed jump, to `c` plus the first. This is for a computed jump with the flag clear, the only
    kind the AIRs can prove; with the flag set, `Zisk.nextPc` also adds the difference of the offsets.
@@ -32,19 +36,26 @@ Memory is bytes at byte addresses, and has three regions:
 | ROM | `ROM_ADDR` = `0xA800_0000` | 128 MB | only reads it |
 | RAM | `RAM_ADDR` = `0xC000_0000` | 2 GB | reads and writes it |
 
+The sizes of the input data and of the RAM are their windows (`INPUT_WINDOW_SIZE`,
+`RAM_WINDOW_SIZE`): the addresses their memory machines cover, which is what a proof can use.
+ZisK reserves less of them by default: 1 GB of input data and 512 MB of RAM (`RAM_SIZE`), or the
+whole 2 GB with its features input_2gb and ram_2gb.
+
 The first word of the input data, at `FREE_INPUT_ADDR`, is the *free input*: each load of it returns
 a value the prover chooses, so a run takes those values as a parameter (`withFree`).
 
 ### Steps That Fail
 
 `State.step` is total: it gives a next state whatever happens. What must not happen is said apart, by
-`State.Fails`. A step fails if it
+`State.Fails`, which checks three cases. A step fails if it
 
-- Runs a `HALT`, which includes leaving the program.
-- Accesses a byte outside the three regions.
-- Writes a byte outside the RAM.
+- Halts (`State.Halts`): it runs a `HALT`, or is at a program counter where the program has no
+  instruction, as after a jump out of the program, where the machine runs a `HALT`
+  (`Instr.fallback`).
+- Accesses a byte outside the three regions (`State.AccessFault`).
+- Writes a byte outside the RAM (`State.WriteFault`).
 
-No accepted proof shows such a step: the run `ziskSystem_run` gives has none (`NoFail`).
+An accepted proof shows no failing step: in the run `ziskSystem_run` gives, no step fails (`NoFail`).
 
 ### Outputs
 

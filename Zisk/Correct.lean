@@ -2500,7 +2500,7 @@ ROM (`Program.romCommitment`) accepts the ZisK system,
 with public inputs `publics`, `0 < N ≤ MAX_STEPS` rows per Main instance and `0 < M` per Mem,
 InputData and RomData instance, over a field with `M · 2³⁹ + 2⁴⁰ < p`, then there are an input, in
 bytes, and free values, such that the run of the program on them, from `BOOT_ADDR` with `c = 0`, is
-at `END_PC_ADDR` with `c = 0` after `n ≤ MAX_STEPS` steps; none of them fails (`NoFail`) every `PUBOUT` on the way
+at `END_PC_ADDR` with `c = 0` after `n ≤ MAX_STEPS` steps; none of them fails (`NoFail`); every `PUBOUT` on the way
 writes, to an index below `NUM_PUBLIC_OUTPUTS`, the public output of that index; and every public
 output is written, at some step before `n`. This holds however many segments the prover used.
 
