@@ -30,10 +30,10 @@ What it leaves out, or does otherwise:
   own.
 * The program makes no zkvmcall, so no ZisK library is merged; there are no floats and no
   compressed instructions.
-* A word `decode` does not read (an atomic, a CSR instruction, an illegal word) gets no instruction:
-  ZisK's machine runs its fallback there, a `HALT`. ZisK translates the atomics and the CSR
-  instructions, and its counter of internal addresses counts their internal steps too; this one
-  does not. The run of a program never reaches these words without breaking (`Breaks`).
+* A word `decode` does not read (a CSR instruction, an illegal word) gets no instruction: ZisK's
+  machine runs its fallback there, a `HALT`. ZisK translates the CSR instructions, and its counter
+  of internal addresses counts their internal steps too; this one does not. The run of a program
+  never reaches these words without breaking (`Breaks`).
 * The bytes of a data row are read from the program's memory (`ElfPayload.byte`), not from the
   merged segments. They are the same: the segments do not overlap, and a merge keeps their bytes,
   the non-zero byte winning where a widened block meets another segment.

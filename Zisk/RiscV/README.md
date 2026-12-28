@@ -66,13 +66,13 @@ zkvmcalls). It differs from it in four ways:
   shortcuts chains of jumps, and folds constants and addresses. The Lean transpiler stops before
   that, at the ROM ZisK builds with the optimizer turned off.
 - **Readable code, in whole instructions.** Code that can be run but not read is rejected, where
-  ZisK accepts it with a warning (see [12](#12-execute-only-code-is-not-readable)). Code must also
+  ZisK accepts it with a warning (see [11](#11-execute-only-code-is-not-readable)). Code must also
   be a whole number of 4-byte instructions; ZisK now checks this too.
 - **A program that fits.** A program too large for the ROM is rejected, where ZisK leaves it to the
   prover to fail.
-- **Words left out.** Atomics, CSR instructions and illegal words get no ZisK instruction, where
-  ZisK translates the atomics and the CSR instructions. A program that reaches one of them is
-  outside what the theorem covers (see [11](#11-code-runs-only-from-what-was-transpiled)), and the
+- **Words left out.** CSR instructions and illegal words get no ZisK instruction, where ZisK
+  translates the CSR instructions. A program that reaches one of them is
+  outside what the theorem covers (see [10](#10-code-runs-only-from-what-was-transpiled)), and the
   proof asks nothing of those words, so ZisK's own ROM still counts as a transpilation.
 
 Finally, `riscv_run` assumes nothing of ZisK's run beyond the accepted proof. In particular, the
@@ -105,27 +105,30 @@ has to state. Each one is handled in one of four ways:
 | [7](#7-csrs-are-plain-memory-cells) | CSRs are plain memory cells | Precondition | `Breaks` | Partly |
 | [8](#8-zisks-calls-hijack-csr-numbers) | ZisK's calls hijack CSR numbers | Out of scope | `Breaks` | **Yes**: a custom extension, or `ecall` |
 | [9](#9-the-free-input) | The free input | Machine | `interpret`, `Breaks` | Not needed: an input device |
-| [10](#10-lrsc-keep-no-reservation) | `lr`/`sc` keep no reservation | Out of scope | `Breaks` | **Yes**: one reservation register |
-| [11](#11-code-runs-only-from-what-was-transpiled) | Code runs only from what was transpiled | Precondition | `Breaks` | Partly |
-| [12](#12-execute-only-code-is-not-readable) | Execute-only code is not readable | Precondition | `Translates`, `WellFormed.readable` | **Yes**: copy code into the ROM data |
+| [10](#10-code-runs-only-from-what-was-transpiled) | Code runs only from what was transpiled | Precondition | `Breaks` | Partly |
+| [11](#11-execute-only-code-is-not-readable) | Execute-only code is not readable | Precondition | `Translates`, `WellFormed.readable` | **Yes**: copy code into the ROM data |
 
 ### 1. Extensions ZisK does not implement
 
 - **RISC-V**: an implementation chooses its extensions; an instruction of one it does not implement
   raises an illegal-instruction exception.
-- **ZisK**: its transpiler, in its default build, translates RV64I, M, A, Zba, Zbb, Zbs, Zbkb,
-  Zicsr and Zifencei. Compressed instructions (C) are behind a feature off by default: a word that
+- **ZisK**: its transpiler, in its default build, translates RV64I, M, Zba, Zbb, Zbs, Zbkb, Zicsr
+  and Zifencei. The atomics (A) are behind a feature off by default: each is illegal, and becomes a
+  halt with an error; ZisK's guest toolchain lowers a program's atomics to plain loads and stores.
+  Compressed instructions (C) are behind a feature off by default too: a word that
   starts with a 16-bit instruction is illegal as a whole, and becomes a halt with an error. The floats (F, D), Zbc, Zbkc, Zbkx and Zicond are behind
   features off by default too, but an instruction of theirs makes the transpiler fail (it panics),
   so no ROM comes out. A word of no instruction is reserved, and becomes a halt with an error.
-- **Handled by**: the profile enables exactly these extensions, so RISC-V's illegal instruction and
-  ZisK's halt are both a failure of the run (with 2).
-- **In the Lean**: `decode` covers less than the profile for now (not A, not the CSR
-  instructions); `Breaks` assumes away a program word it does not decode. A word ZisK reserves
-  decodes to `.reserved`; on it, as on `ebreak` (`Inst.halts`), ZisK's run halts, whatever RISC-V
+- **Handled by**: the profile enables these extensions, so RISC-V's illegal instruction and ZisK's
+  halt are both a failure of the run (with 2). It enables A too, which ZisK no longer translates:
+  on an atomic, ZisK's run halts whatever RISC-V does, so the theorem needs nothing of it.
+- **In the Lean**: `decode` covers less than the profile for now (not the CSR instructions);
+  `Breaks` assumes away a program word it does not decode. A word ZisK reserves, and an atomic,
+  decode to `.reserved`; on it, as on `ebreak` (`Inst.halts`), ZisK's run halts, whatever RISC-V
   does (`step_halt`): no accepted proof gets there.
 - **Status**: verified (`transpilers/riscv/Cargo.toml`, features; `riscv_decoder.rs`,
-  `riscv_interpreter.rs`; `riscv2zisk_context.rs`, `Reserved => halt_with_error`).
+  `riscv_interpreter.rs`; `riscv2zisk_context.rs`, `Reserved => halt_with_error`, and the atomics
+  without its atomic feature).
 
 ### 2. A trap ends the run
 
@@ -240,22 +243,7 @@ has to state. Each one is handled in one of four ways:
   `Breaks` assumes away a read of only part of it (`PartlyFreeInput`), which ZisK does not define.
 - **Status**: verified (`core/src/mem.rs`; `Zisk/ISA/Memory.lean`, `FREE_INPUT_ADDR`).
 
-### 10. `lr`/`sc` keep no reservation
-
-- **RISC-V**: `lr` makes a reservation; `sc` succeeds only if it holds, and must fail without one
-  (an `sc` with no `lr` before it, for one).
-- **ZisK**: `lr` is a plain load; `sc` always stores and writes 0 (success) to `rd`.
-- **Handled by**: out of scope for now (the atomics come after the base instructions). sail-riscv's
-  Lean leaves its reservation functions undefined (axioms), so the machine will have to give them a
-  meaning. One is already defined: the reset cancels the reservation, so our build of the model
-  (`sail-riscv-zisk-lean`) makes `cancel_reservation` do nothing, as no reservation is kept.
-- **In the Lean**: `decode` has no atomics, so `Breaks` assumes them away.
-- **Could ZisK change it?** **Yes**: one reservation, an address, set by `lr`, checked and cleared
-  by `sc`. Compiled code pairs `lr` and `sc`, so it is a corner case, but a cheap one.
-- **Status**: verified (`riscv2zisk_context.rs`: `LrD => load_op`, `sc_w`: the store, then 0 to
-  `rd`).
-
-### 11. Code runs only from what was transpiled
+### 10. Code runs only from what was transpiled
 
 - **RISC-V**: any executable address can run, whatever bytes it holds.
 - **ZisK**: only the instructions the transpiler made of the program's code exist; the ROM's other
@@ -276,7 +264,7 @@ has to state. Each one is handled in one of four ways:
 - **Status**: the transpiler's side is verified (`Transpiler/Translate.lean`); the rest follows from
   the ROM machine (`Zisk/Airs/Rom.lean`), which holds only the program's instructions.
 
-### 12. Execute-only code is not readable
+### 11. Execute-only code is not readable
 
 - **RISC-V**: a load from the code reads its bytes, if the region is readable (the ROM is).
 - **ZisK**: the transpiler copies a code segment's bytes into the ROM's data only when the segment
