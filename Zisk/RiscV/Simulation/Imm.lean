@@ -181,7 +181,7 @@ theorem step_related_write (P : RvProgram) (prog : Program)
   have hecall' : s.word ≠ ECALL := by
     intro h; rw [h] at hword; subst hword
     simp [ECALL, opcode, bits] at hecall
-  obtain ⟨hs', hst⟩ := step_ok hra (fun h => hecall' h.1) htry hstep
+  obtain ⟨hs', hst⟩ := step_ok hra hecall' htry hstep
   generalize hS : (s.beginStep.set .nextPC (BitVec.addInt (s.regs .PC) 4)).setX d v = s2
     at hs' hs''
   subst hs'

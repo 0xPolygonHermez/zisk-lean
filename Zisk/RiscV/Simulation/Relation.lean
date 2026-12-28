@@ -64,13 +64,11 @@ which the theorem assumes the program does not do:
 
 * Run a word that is not `P`'s code, but return to the BIOS.
 * Run a word of `P` outside what `decode` describes.
-* Make an `ecall` other than the exit system call.
 * Access ZisK's system area, or read part of the free input. -/
 def Breaks (P : RvProgram) (s : RvState) : Prop :=
   let pc := (s.regs .PC).toNat
   (P.code pc = none ∧ s.regs .PC ≠ RA0) ∨
   (∃ w, P.code pc = some w ∧ decode w = none) ∨
-  (∃ w, P.code pc = some w ∧ decode w = some .ecall ∧ s.regs .x17 ≠ SYS_EXIT) ∨
   (∃ w a width, P.code pc = some w ∧ memAccess s w = some (a, width) ∧
     (TouchesSystemArea a width ∨ PartlyFreeInput a width))
 

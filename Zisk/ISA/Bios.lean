@@ -24,7 +24,7 @@ BIOS_RETURN_ADDR           r11 := 32                                the number o
                     + 28   r12 := r12 + 1; goto + 12                the next output
                     + 32   c := END_PC_ADDR; goto END_PC_ADDR       end the run
 ECALL_HANDLER_ADDR         if r17 = CAUSE_EXIT goto + 8             the exit system call?
-                    + 4    goto r1                                  no: return after the ecall
+                    + 4    goto mem[MEPC_ADDR]                      no: return after the ecall
                     + 8    if r10 = 0 goto BIOS_RETURN_ADDR         exit with code 0: publish, end
                     + 12   halt                                     exit with another code: fail
 ```
@@ -32,10 +32,11 @@ ECALL_HANDLER_ADDR         if r17 = CAUSE_EXIT goto + 8             the exit sys
 The program is called with its input and output addresses in `r10` and `r11`, and `r1` set to
 `BIOS_RETURN_ADDR`: when it returns, the BIOS publishes the 32 words from `OUTPUT_ADDR` as the
 public outputs and jumps to `END_PC_ADDR`, where the run stays, with `c = 0` as a run must end. A
-transpiled `ecall` stores the address after it in `r1` and jumps to the handler, which reads the
-system call's number in `r17` and its code in `r10`. The exit system call with code 0 ends the run
-as a return does; with another code, it halts, which no proof shows. Any other system call does
-nothing and returns.
+transpiled `ecall` stores the address after it at `MEPC_ADDR`, as a RISC-V trap stores it in
+`mepc`, and jumps to the handler, which reads the system call's number in `r17` and its code in
+`r10`. The exit system call with code 0 ends the run as a return does; with another code, it
+halts, which no proof shows. Any other system call does nothing, and returns to the address at
+`MEPC_ADDR`: no general register changes.
 -/
 
 namespace Zisk
@@ -94,8 +95,8 @@ def bios (entry : ℕ) : List (ℕ × Instr) :=
     (BIOS_RETURN_ADDR + 32, instr OP_COPYB (.imm 0) (.imm END_PC_ADDR) .none 0 0 (setPc := true)),
     -- the handler: the exit system call, `r17 = CAUSE_EXIT`, is 8 bytes on
     (ECALL_HANDLER_ADDR, instr OP_EQ (.reg 17) (.imm CAUSE_EXIT) .none 8 4),
-    -- any other: return to `r1`, after the `ecall`
-    (ECALL_HANDLER_ADDR + 4, instr OP_COPYB (.imm 0) (.reg 1) .none 0 4 (setPc := true)),
+    -- any other: return to `mem[MEPC_ADDR]`, after the `ecall`
+    (ECALL_HANDLER_ADDR + 4, instr OP_COPYB (.imm 0) (.mem MEPC_ADDR) .none 0 4 (setPc := true)),
     -- exit with code 0, `r10 = 0`: publish the output and end, as on a return
     (ECALL_HANDLER_ADDR + 8,
       instr OP_EQ (.reg 10) (.imm 0) .none ((BIOS_RETURN_ADDR : ℤ) - (ECALL_HANDLER_ADDR + 8)) 4),
@@ -455,13 +456,13 @@ theorem bios_exit_halt (hb : prog.HasBios entry) {t : ℕ}
   simp [Instr.halts, instr]
   decide
 
-/-- **Any other system call.** From the handler, with `r17 ≠ 93`, the run returns to `r1` two steps
-later, with its memory and registers unchanged. -/
+/-- **Any other system call.** From the handler, with `r17 ≠ 93`, the run returns to the address
+at `MEPC_ADDR` two steps later, with its memory and registers unchanged. -/
 theorem bios_ecall_return (hb : prog.HasBios entry) {t : ℕ}
     (ht : (State.run prog input free t).pc = (ECALL_HANDLER_ADDR : ℤ))
     (h17 : (State.run prog input free t).regs 17 ≠ CAUSE_EXIT) :
     (State.run prog input free (t + 2)).pc =
-        ((State.run prog input free t).regs 1 : ℤ) ∧
+        (load8 (State.run prog input free t).mem MEPC_ADDR : ℤ) ∧
       (State.run prog input free (t + 2)).mem =
         (State.run prog input free t).mem ∧
       (State.run prog input free (t + 2)).regs =
@@ -479,10 +480,11 @@ theorem bios_ecall_return (hb : prog.HasBios entry) {t : ℕ}
     simp only [State.step, ht, a16]
     bios_step
     simp [h17]
-  -- the return to `r1`
+  -- the return to the address at `MEPC_ADDR`, which the free input's word leaves alone
   rw [State.run, e1]
   simp only [State.step, a17]
   bios_step
+  exact load8_withFree_mepc _ _
 
 /-- The instruction at `END_PC_ADDR`: a copy of 0 that stays there. -/
 lemma Program.HasBios.at_end (hb : prog.HasBios entry) :

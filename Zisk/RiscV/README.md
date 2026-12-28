@@ -24,12 +24,14 @@ ZisK    z₀ ─BIOS─▶ zₜ ──────▶ zₜ₊₁ ─AND─▶ z�
 ```
 
 RISC-V's run is on top, ZisK's below, and `┆` joins related states. ZisK's BIOS runs before the
-program and after it, and some RISC-V instructions take two ZisK steps. The simulation has five parts:
+program and after it, some RISC-V instructions take two ZisK steps, and a system call other than
+the exit takes three, through the BIOS's handler. The simulation has five parts:
 
 - **Start** (`start_exists`, `start_related`): the machine has a start, and it is related to ZisK's
   run once ZisK's BIOS has jumped to the program.
 - **Step** (`step_related`): each RISC-V step that goes on is matched by the one or two ZisK steps
-  of its transpilation, and the states stay related, unless ZisK's step halts. It is proved by the
+  of its transpilation, or the three of a system call other than the exit
+  (`ecall_return_related`), and the states stay related, unless ZisK's step halts. It is proved by the
   instruction our decoder reads, from one theorem per kind. Each takes a step with any status and
   says which it is: one that cannot fail goes on; a jump goes on, or fails where ZisK halts.
 - **Halt** (`step_halt`): on a word the transpiler makes a halt, ZisK halts, whatever RISC-V does.
@@ -98,7 +100,7 @@ has to state. Each one is handled in one of four ways:
 |---|---|---|---|---|
 | [1](#1-extensions-zisk-does-not-implement) | Extensions ZisK does not implement | Profile | `decode`, `Breaks` | Not needed |
 | [2](#2-a-trap-ends-the-run) | A trap ends the run | Machine | `TRAP_ADDR`, `Zisk.RiscV.step` | Possibly: trap to a handler |
-| [3](#3-ecall-overwrites-ra) | `ecall` overwrites `ra` | Precondition | `Breaks` | **Yes**: keep `ra`, use `mepc` |
+| [3](#3-a-system-call-exits-or-returns) | A system call exits, or returns | Machine | `Zisk.RiscV.step`, `ecall_return_related` | Done: `ecall` keeps `ra`, uses `mepc` |
 | [4](#4-where-a-run-starts-and-how-it-ends) | Where a run starts and how it ends | Machine | `IsStart`, `Zisk.RiscV.step`, `Zisk.bios` | Not needed: a convention |
 | [5](#5-memory-three-regions) | Memory: three regions | Profile | `step_failure`, `State.Fails` | Not needed |
 | [6](#6-zisks-registers-live-in-the-ram) | ZisK's registers live in the RAM | Precondition (or profile) | `Breaks` | **Yes**: keep them out of the program's RAM |
@@ -144,20 +146,25 @@ has to state. Each one is handled in one of four ways:
   there, as RISC-V does. Whether it is worth it depends on whether programs need handlers.
 - **Status**: verified for halts (`halt_with_error`); the machine's convention is ours.
 
-### 3. `ecall` overwrites `ra`
+### 3. A system call exits, or returns
 
 - **RISC-V**: `ecall` raises an environment-call exception and changes no general register; the
-  handler returns with `mret` to `mepc`.
-- **ZisK**: `ecall` jumps to the BIOS's handler and stores the return address `pc + 4` in `ra`
-  (`x1`), which the program loses.
-- **Handled by**: a precondition, for now: the program makes no `ecall` but the exit system call
-  (`a7 = 93`), which does not return, so `ra` does not matter. The machine ends the run there.
-- **In the Lean**: `Breaks` assumes away any other `ecall`; `Zisk.RiscV.step` ends the run at the exit call.
-- **Could ZisK change it?** **Yes**: store the return address where RISC-V does (`mepc`, a CSR
-  cell), or in one of ZisK's own registers (`r32`–`r39`), and leave `ra` alone. Then every `ecall`
-  is RISC-V's, and the precondition goes.
-- **Status**: verified (`riscv2zisk_context.rs`, `ecall`; `Transpiler/Translate.lean`, `ecall`,
-  checked against the Rust).
+  execution environment answers it, and its handler returns with `mret` to `mepc`.
+- **ZisK**: `ecall` stores the address after it in `mepc`'s cell (`MEPC_ADDR`) and jumps to the
+  BIOS's handler. The exit system call (`a7 = 93`) ends the run; any other does nothing, and the
+  handler returns to the address in `mepc`'s cell. No general register changes. RISC-V's `mepc`
+  would hold the address of the `ecall` itself, but no program sees the difference, as none
+  accesses a CSR (see [7](#7-csrs-are-plain-memory-cells)).
+- **Handled by**: the machine, as the execution environment's answer: the exit system call ends
+  the run, and any other does nothing, the program going on at the next instruction.
+- **In the Lean**: `Zisk.RiscV.step` answers `ecall` so; `ecall_return_related` matches a system
+  call other than the exit with ZisK's three steps (the `ecall`, then the handler's two,
+  `bios_ecall_return`).
+- **Could ZisK change it?** Done: ZisK used to store the return address in `ra` (`x1`), which the
+  program lost, and the theorem assumed it made no system call but the exit.
+- **Status**: the change is not in ZisK yet (branch `feat/ecall-mepc`: `riscv2zisk_context.rs`,
+  `ecall`; `rom_layout.rs`, the handler); `Transpiler/Translate.lean`, `ecall`, and `Zisk.bios`
+  follow it.
 
 ### 4. Where a run starts and how it ends
 

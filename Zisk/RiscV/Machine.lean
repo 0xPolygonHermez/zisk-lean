@@ -21,15 +21,18 @@ for three points, which are ZisK's:
 * A value the model leaves undefined is any value.
 
 A step (`step`) is Sail's RISC-V step, but for where ZisK's run ends, which the Sail model
-has no notion of:
+has no notion of, and for the system calls, which the execution environment answers:
 
 * **Success**: when the program has returned to its initial `ra` (the pc is there),
   or is about to execute the exit system call: `ecall` with `a7 = 93`,
-  whose exit code is `a0`. Sail's `ecall` traps; the machine stops before it, so the trap is never
-  taken.
-* **Failure**: when a step traps (a fault, an illegal instruction, any other `ecall`), or the
-  model fails (an assertion, an internal error). A trap jumps to `mtvec`, which the start points at
-  `TRAP_ADDR`, outside every region.
+  whose exit code is `a0`.
+* **Any other system call**: `ecall` with another `a7` does nothing, and the program goes on at
+  the next instruction, as after a handler that returns with `mret`.
+* **Failure**: when a step traps (a fault, an illegal instruction), or the model fails (an
+  assertion, an internal error). A trap jumps to `mtvec`, which the start points at `TRAP_ADDR`,
+  outside every region.
+
+Sail's `ecall` traps; the machine answers it before Sail's step, so that trap is never taken.
 
 The start (`IsStart`) is Sail's RISC-V initialisation, for any values of what it leaves undefined,
 then ZisK's conventions: the pc at the program's entry, `a0` and `a1` at the input and the output,
@@ -150,12 +153,15 @@ def RvState.word (s : RvState) : BitVec 32 := readBytes s.mem (s.regs .PC).toNat
 
 /-- One step of the machine from `s`, with `fi` the step's free input and `pick` the values of
 what the model leaves undefined. It ends the run when the program has returned to `ra0`, or is
-about to make the exit system call. Otherwise it runs Sail's RISC-V step, `try_step`, and the run
-fails if it traps or the model fails. -/
+about to make the exit system call; any other system call does nothing, and goes on at the next
+instruction. Otherwise it runs Sail's RISC-V step, `try_step`, and the run fails if it traps or
+the model fails. -/
 noncomputable def step (ra0 : BitVec 64) (fi : BitVec 64) (pick : (n : ℕ) → 0 < n → Fin n) (s : RvState) :
     RvStatus × RvState :=
   if s.regs .PC = ra0 then (.exit 0, s)
-  else if s.word = ECALL ∧ s.regs .x17 = SYS_EXIT then (.exit (s.regs .x10), s)
+  else if s.word = ECALL then
+    if s.regs .x17 = SYS_EXIT then (.exit (s.regs .x10), s)
+    else (.running, { s with regs := Function.update s.regs .PC (s.regs .PC + 4) })
   else
     match interpret fi pick (try_step 0 false) s with
     | .ok _ s' => if s'.regs .PC = TRAP_ADDR then (.failure, s') else (.running, s')
