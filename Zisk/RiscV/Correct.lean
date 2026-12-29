@@ -130,9 +130,9 @@ its own address at `MEPC_ADDR`, then the BIOS's handler, which returns 4 past it
 related, as the word at `MEPC_ADDR` is in the system area. -/
 theorem ecall_return_related (P : RvProgram) (prog : Program) (htr : Translates P prog)
     (input : ℕ → ℕ) (zfree : ℕ → ℕ × ℕ) (s : RvState) (t : ℕ)
-    (hrel : Related s (State.run prog input zfree t)) (hinv : RvInv P s)
+    (hrel : Related P s (State.run prog input zfree t)) (hinv : RvInv P s)
     (hcode : P.code (s.regs .PC).toNat = some 0x00000073) (h17 : s.regs .x17 ≠ SYS_EXIT) :
-    Related (s.set .PC (s.regs .PC + 4)) (State.run prog input zfree (t + 3)) ∧
+    Related P (s.set .PC (s.regs .PC + 4)) (State.run prog input zfree (t + 3)) ∧
       RvInv P (s.set .PC (s.regs .PC + 4)) := by
   have hb := htr.hasBios
   have hat := at_pc_of_translate htr hrel hcode (inst := .ecall) rfl ecall
@@ -156,7 +156,7 @@ theorem ecall_return_related (P : RvProgram) (prog : Program) (htr : Translates 
   have m1' : (State.run prog input zfree (t + 1)).mem =
       store8 (State.run prog input zfree t).mem MEPC_ADDR (s.regs .PC).toNat := by
     rw [State.run, m1, hz]
-  refine ⟨⟨?_, fun i hi1 hi32 => ?_, fun a ha hsys => ?_⟩, ⟨?_, ?_, ?_⟩⟩
+  refine ⟨⟨?_, fun i hi1 hi32 => ?_, fun a ha hsys hexo => ?_⟩, ⟨?_, ?_, ?_⟩⟩
   -- the pc: the address after the `ecall`
   · rw [e3, m1', load8_store8_self _ _ (s.regs .PC).isLt]
     simp [RvState.set, BitVec.toNat_add]
@@ -174,7 +174,7 @@ theorem ecall_return_related (P : RvProgram) (prog : Program) (htr : Translates 
       omega
     rw [m3, m1']
     simp only [store8, storeN, hn, ite_false]
-    exact hrel.mem a ha hsys
+    exact hrel.mem a ha hsys hexo
   · exact hinv.ready.set _ _ (by decide)
   · rw [RvState.set_regs_ne _ _ _ _ (by decide)]
     exact hinv.mtvec
@@ -188,18 +188,18 @@ RISC-V's. ZisK's step not halting is what rules out the words the
 transpiler makes a halt (`step_halt`), some of which RISC-V runs. -/
 theorem step_related (P : RvProgram) (prog : Program) (htr : Translates P prog)
     (input : ℕ → ℕ) (zfree : ℕ → ℕ × ℕ) (pick : (n : ℕ) → 0 < n → Fin n) (s s' : RvState) (t : ℕ)
-    (hrel : Related s (State.run prog input zfree t)) (hinv : RvInv P s)
+    (hrel : Related P s (State.run prog input zfree t)) (hinv : RvInv P s)
     (hok : ¬ Breaks P s) (hregions : InRegionsUntil prog input zfree (t + 2))
     (hjumps : JumpsUntil prog input zfree (t + 2))
     (hhalt : (prog.at (State.run prog input zfree t).pc).halts = false)
     (hstep : step RA0 (fiOf zfree t) pick s = (.running, s')) :
-    ∃ k, 1 ≤ k ∧ k ≤ 3 ∧ Related s' (State.run prog input zfree (t + k)) ∧
+    ∃ k, 1 ≤ k ∧ k ≤ 3 ∧ Related P s' (State.run prog input zfree (t + k)) ∧
       RvInv P s' := by
   obtain ⟨hra, w, inst, hcode, hdecode⟩ := step_word hok hstep (by simp)
   -- the instructions of one step
   have one : RvStatus.running = .running ∧
-      Related s' (State.run prog input zfree (t + 1)) ∧ RvInv P s' →
-      ∃ k, 1 ≤ k ∧ k ≤ 3 ∧ Related s' (State.run prog input zfree (t + k)) ∧
+      Related P s' (State.run prog input zfree (t + 1)) ∧ RvInv P s' →
+      ∃ k, 1 ≤ k ∧ k ≤ 3 ∧ Related P s' (State.run prog input zfree (t + k)) ∧
         RvInv P s' := fun h => ⟨1, le_rfl, by omega, h.2⟩
   cases inst with
   | r op =>
@@ -258,7 +258,7 @@ multiple of 4, or to `TRAP_ADDR`, fails, and ZisK's run lands where its program 
 instruction (`Translates.holes`). -/
 theorem step_failure (P : RvProgram) (prog : Program) (htr : Translates P prog)
     (input : ℕ → ℕ) (zfree : ℕ → ℕ × ℕ) (pick : (n : ℕ) → 0 < n → Fin n) (s s' : RvState) (t : ℕ)
-    (hrel : Related s (State.run prog input zfree t)) (hinv : RvInv P s)
+    (hrel : Related P s (State.run prog input zfree t)) (hinv : RvInv P s)
     (hok : ¬ Breaks P s) (hjumps : JumpsUntil prog input zfree (t + 2))
     (hstep : step RA0 (fiOf zfree t) pick s = (.failure, s')) :
     ∃ k ≤ 2, (prog.at (State.run prog input zfree (t + k)).pc).halts = true ∨
@@ -350,7 +350,7 @@ lemma exit_ecall {P : RvProgram} {s : RvState} {fi : BitVec 64}
 /-- The ZisK state after the transpiled `ecall` of a related state: at the BIOS's handler, with
 `a7` and `a0` the machine's, and its memory with the address of the `ecall` at `MEPC_ADDR`. -/
 lemma ecall_related (P : RvProgram) (prog : Program) (htr : Translates P prog) (input : ℕ → ℕ) (zfree : ℕ → ℕ × ℕ) (s : RvState) (t : ℕ)
-    (hrel : Related s (State.run prog input zfree t))
+    (hrel : Related P s (State.run prog input zfree t))
     (hcode : P.code (s.regs .PC).toNat = some 0x00000073) :
     (State.run prog input zfree (t + 1)).pc = (ECALL_HANDLER_ADDR : ℤ) ∧
       (State.run prog input zfree (t + 1)).mem =
@@ -368,7 +368,7 @@ lemma ecall_related (P : RvProgram) (prog : Program) (htr : Translates P prog) (
     exact (hrel.regs 10 (by decide) (by decide)).symm
 
 /-- The machine's output words, in the RAM outside the system area, are ZisK's. -/
-lemma output_related {s : RvState} {z : State} (hrel : Related s z) {i : ℕ}
+lemma output_related {P : RvProgram} {s : RvState} {z : State} (hrel : Related P s z) {i : ℕ}
     (hi : i < NUM_PUBLIC_OUTPUTS) :
     (readBytes s.mem (OUTPUT_ADDR + 8 * i) 8).toNat = loadN z.mem (OUTPUT_ADDR + 8 * i) 8 := by
   rw [readBytes_toNat]
@@ -376,10 +376,15 @@ lemma output_related {s : RvState} {z : State} (hrel : Related s z) {i : ℕ}
   refine Finset.sum_congr rfl fun k hk => ?_
   simp only [Finset.mem_range] at hk
   unfold NUM_PUBLIC_OUTPUTS at hi
-  rw [hrel.mem _ (.inr (.inr ?_)) ?_]
+  rw [hrel.mem _ (.inr (.inr ?_)) ?_ ?_]
   · unfold RAM_ADDR RAM_WINDOW_SIZE OUTPUT_ADDR SYS_ADDR SYS_SIZE RAM_ADDR STACK_SIZE
     omega
   · unfold InSystemArea OUTPUT_ADDR
+    omega
+  -- the output is in the RAM, above the ROM, where the execute-only code is
+  · intro h
+    have := P.execOnly_rom h
+    unfold ROM_ADDR ROM_SIZE OUTPUT_ADDR SYS_ADDR SYS_SIZE RAM_ADDR STACK_SIZE at *
     omega
 
 /-- **An exit with code 0.** An exit of the machine with code 0 is matched by ZisK's run
@@ -387,7 +392,7 @@ publishing, as its public outputs, the machine's output words, and ending: at on
 returns to the BIOS, after the BIOS's handler if it makes the exit system call. -/
 theorem step_exit_success (P : RvProgram) (prog : Program) (htr : Translates P prog)
     (input : ℕ → ℕ) (zfree : ℕ → ℕ × ℕ) (pick : (n : ℕ) → 0 < n → Fin n) (s : RvState) (t : ℕ)
-    (hrel : Related s (State.run prog input zfree t)) (hinv : RvInv P s)
+    (hrel : Related P s (State.run prog input zfree t)) (hinv : RvInv P s)
     (hok : ¬ Breaks P s) (hstep : step RA0 (fiOf zfree t) pick s = (.exit 0, s)) :
     ∃ t' ≥ t, PublishesFrom prog input zfree t' ∧
       ∀ i < NUM_PUBLIC_OUTPUTS, (readBytes s.mem (OUTPUT_ADDR + 8 * i) 8).toNat =
@@ -418,7 +423,7 @@ BIOS's handler halts. -/
 theorem step_exit_error (P : RvProgram) (prog : Program) (htr : Translates P prog)
     (input : ℕ → ℕ) (zfree : ℕ → ℕ × ℕ) (pick : (n : ℕ) → 0 < n → Fin n) (s : RvState) (t : ℕ)
     (code : BitVec 64) (hcode : code ≠ 0)
-    (hrel : Related s (State.run prog input zfree t)) (hinv : RvInv P s)
+    (hrel : Related P s (State.run prog input zfree t)) (hinv : RvInv P s)
     (hok : ¬ Breaks P s) (hstep : step RA0 (fiOf zfree t) pick s = (.exit code, s)) :
     ∀ n, t ≤ n → (State.run prog input zfree n).pc = (END_PC_ADDR : ℤ) →
       ¬ NoFail n prog input zfree := by
@@ -456,20 +461,20 @@ matched with, from `t0`. A step of the machine is matched with the next step of 
 states are related there, with the one after if they are related there (the instructions ZisK
 runs in two steps), and with the one after that otherwise (a system call other than the exit,
 which ZisK's BIOS handles in two more steps). The step's free input is ZisK's free value at its matched step. -/
-noncomputable def simulate (prog : Program) (input : ℕ → ℕ) (zfree : ℕ → ℕ × ℕ)
+noncomputable def simulate (P : RvProgram) (prog : Program) (input : ℕ → ℕ) (zfree : ℕ → ℕ × ℕ)
     (pick : (n : ℕ) → 0 < n → Fin n) (s0 : RvState) (t0 : ℕ) : ℕ → RvState × ℕ
   | 0 => (s0, t0)
   | k + 1 =>
-    let s := simulate prog input zfree pick s0 t0 k
+    let s := simulate P prog input zfree pick s0 t0 k
     let s' := (step RA0 (fiOf zfree s.2) pick s.1).2
-    (s', if Related s' (State.run prog input zfree (s.2 + 1)) then s.2 + 1
-      else if Related s' (State.run prog input zfree (s.2 + 2)) then s.2 + 2 else s.2 + 3)
+    (s', if Related P s' (State.run prog input zfree (s.2 + 1)) then s.2 + 1
+      else if Related P s' (State.run prog input zfree (s.2 + 2)) then s.2 + 2 else s.2 + 3)
 
 /-- The free inputs of the machine's run that ZisK's run simulates: at each step, ZisK's free value
 at the step it is matched with. -/
-noncomputable def simFree (prog : Program) (input : ℕ → ℕ) (zfree : ℕ → ℕ × ℕ)
+noncomputable def simFree (P : RvProgram) (prog : Program) (input : ℕ → ℕ) (zfree : ℕ → ℕ × ℕ)
     (pick : (n : ℕ) → 0 < n → Fin n) (s0 : RvState) (t0 : ℕ) (k : ℕ) : BitVec 64 :=
-  fiOf zfree (simulate prog input zfree pick s0 t0 k).2
+  fiOf zfree (simulate P prog input zfree pick s0 t0 k).2
 
 /-- A step of the machine that exits leaves the state as it was. -/
 lemma step_exit_eq {fi : BitVec 64} {pick : (n : ℕ) → 0 < n → Fin n} {s s' : RvState}
@@ -487,7 +492,7 @@ lemma step_exit_eq {fi : BitVec 64} {pick : (n : ℕ) → 0 < n → Fin n} {s s'
 
 /-- A state of the machine related to ZisK's at `END_PC_ADDR` breaks: `P` has no code there, and it
 is not the return address. -/
-lemma breaks_of_end {P : RvProgram} {s : RvState} {z : State} (hrel : Related s z)
+lemma breaks_of_end {P : RvProgram} {s : RvState} {z : State} (hrel : Related P s z)
     (hz : z.pc = (END_PC_ADDR : ℤ)) : Breaks P s := by
   have hpc : (s.regs .PC).toNat = END_PC_ADDR := by
     have := hrel.pc
@@ -546,18 +551,18 @@ to it, each step has broken before, or has exited with code 0 with the public ou
 output words, or goes on, related to ZisK's run at a step at least as far as its own. -/
 theorem simulate_spec (P : RvProgram) (prog : Program) (htr : Translates P prog)
     (input : ℕ → ℕ) (zfree : ℕ → ℕ × ℕ) (pick : (n : ℕ) → 0 < n → Fin n)
-    (s0 : RvState) (t0 : ℕ) (hrel0 : Related s0 (State.run prog input zfree t0))
+    (s0 : RvState) (t0 : ℕ) (hrel0 : Related P s0 (State.run prog input zfree t0))
     (hinv0 : RvInv P s0) (publics : ℕ → ZMod p) (n : ℕ)
     (hend : (State.run prog input zfree n).pc = (END_PC_ADDR : ℤ))
     (hnf : NoFail n prog input zfree) (hagree : OutputsAgree n prog input zfree (publicOutput publics))
     (hreg : ∀ m, InRegionsUntil prog input zfree m) (k : ℕ) :
-    let sim := simulate prog input zfree pick s0 t0
-    let r := run RA0 (simFree prog input zfree pick s0 t0) pick
+    let sim := simulate P prog input zfree pick s0 t0
+    let r := run RA0 (simFree P prog input zfree pick s0 t0) pick
     (∃ j < k, Breaks P (r j s0).2) ∨
     ((r k s0).1 = .exit 0 ∧ ∀ i < NUM_PUBLIC_OUTPUTS,
       (readBytes (r k s0).2.mem (OUTPUT_ADDR + 8 * i) 8).toNat = publicOutput publics i) ∨
     (r k s0 = (.running, (sim k).1) ∧
-      Related (sim k).1 (State.run prog input zfree (sim k).2) ∧ RvInv P (sim k).1 ∧
+      Related P (sim k).1 (State.run prog input zfree (sim k).2) ∧ RvInv P (sim k).1 ∧
       t0 + k ≤ (sim k).2) := by
   intro sim r
   have hb := htr.hasBios
@@ -576,9 +581,9 @@ theorem simulate_spec (P : RvProgram) (prog : Program) (htr : Translates P prog)
       simp [Instr.halts, instr, OP_COPYB, OP_HALT]
   -- a step of the machine from a running state is `step`, matched as `simulate` says
   have hsucc : ∀ k, sim (k + 1) = ((step RA0 (fiOf zfree (sim k).2) pick (sim k).1).2,
-      if Related (step RA0 (fiOf zfree (sim k).2) pick (sim k).1).2
+      if Related P (step RA0 (fiOf zfree (sim k).2) pick (sim k).1).2
         (State.run prog input zfree ((sim k).2 + 1)) then (sim k).2 + 1
-      else if Related (step RA0 (fiOf zfree (sim k).2) pick (sim k).1).2
+      else if Related P (step RA0 (fiOf zfree (sim k).2) pick (sim k).1).2
         (State.run prog input zfree ((sim k).2 + 2)) then (sim k).2 + 2
       else (sim k).2 + 3) := fun _ => rfl
   induction k with
@@ -685,7 +690,7 @@ theorem riscv_run_of_translates [Fact (2 ^ 36 < p)] (P : RvProgram) (prog : Prog
   let pick : (n : ℕ) → 0 < n → Fin n := fun _ h => ⟨0, h⟩
   obtain ⟨s0, hs0⟩ := start_exists P input
   obtain ⟨t0, hrel0, hinv0⟩ := start_related P prog htr input hin zfree s0 hs0
-  refine ⟨input, hin, simFree prog input zfree pick s0 t0, pick, s0, ?_⟩
+  refine ⟨input, hin, simFree P prog input zfree pick s0 t0, pick, s0, ?_⟩
   -- `n + 1` steps on, the machine has broken, or exited; or it is related to ZisK's run at the
   -- end, where it breaks
   rcases simulate_spec P prog htr input zfree pick s0 t0 hrel0 hinv0 publics n hend hnf hagree
@@ -694,9 +699,9 @@ theorem riscv_run_of_translates [Fact (2 ^ 36 < p)] (P : RvProgram) (prog : Prog
   · exact ⟨n + 1, hs0, .inl ⟨hex, hout⟩⟩
   · refine ⟨n + 2, hs0, .inr ⟨n + 1, by omega, ?_⟩⟩
     rw [hrun]
-    have := bios_end hb hend ((simulate prog input zfree pick s0 t0 (n + 1)).2 - n)
-    rw [show n + ((simulate prog input zfree pick s0 t0 (n + 1)).2 - n) =
-      (simulate prog input zfree pick s0 t0 (n + 1)).2 by omega] at this
+    have := bios_end hb hend ((simulate P prog input zfree pick s0 t0 (n + 1)).2 - n)
+    rw [show n + ((simulate P prog input zfree pick s0 t0 (n + 1)).2 - n) =
+      (simulate P prog input zfree pick s0 t0 (n + 1)).2 by omega] at this
     exact breaks_of_end hrel this
 
 /-! ## The Theorem -/

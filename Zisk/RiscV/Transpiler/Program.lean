@@ -7,8 +7,8 @@ import Zisk.RiscV.Transpiler.Translate
 
 What a RISC-V program is, as ZisK loads it (`RvProgram`), and what it means for a ZisK program to be
 its transpilation (`Translates`): each instruction our decoder reads translated at its address, the
-program's bytes as the ZisK program's data, and ZisK's BIOS. The transpiler of an ELF file builds
-one (`Zisk/RiscV/Transpiler/Elf.lean`).
+program's bytes as the ZisK program's data, but those of its execute-only code, and ZisK's BIOS.
+The transpiler of an ELF file builds one (`Zisk/RiscV/Transpiler/Elf.lean`).
 -/
 
 open PilLean
@@ -25,6 +25,13 @@ structure RvProgram where
   entry : ℕ
   /-- The byte at each address. -/
   data : ℕ → ℕ
+  /-- Each byte is below 256. -/
+  data_lt : ∀ a, data a < 256
+  /-- The bytes of the execute-only code: ZisK's memory does not hold them, and a load of one is
+  outside the theorem (`Breaks`). -/
+  execOnly : ℕ → Prop
+  /-- An execute-only byte is a byte of an instruction of the code. -/
+  execOnly_code : ∀ a, execOnly a → ∃ c w, code c = some w ∧ c ≤ a ∧ a < c + 4
   /-- The code is in memory. -/
   code_in_data : ∀ a w, code a = some w → loadN data a 4 = w
   /-- The code is in the ROM, at 4-aligned addresses. -/
@@ -49,8 +56,8 @@ structure Translates (P : RvProgram) (prog : Program) : Prop where
   real program holds such words (CSR instructions, padding) whether it runs them or not. -/
   code : ∀ a w inst, P.code a = some w → decode w = some inst →
     ∃ ia, ∀ e ∈ translate w a ia inst, prog.atNat e.1 = e.2
-  /-- `prog` starts its memory with `P`'s bytes. -/
-  data : ∀ a, prog.dataByte a = P.data a
+  /-- `prog` starts its memory with `P`'s bytes, but those of its execute-only code. -/
+  data : ∀ a, ¬ P.execOnly a → prog.dataByte a = P.data a
   /-- `prog` holds ZisK's BIOS, which calls `P`'s entry. -/
   bios : ∀ e ∈ bios P.entry, prog.atNat e.1 = e.2
   /-- Every instruction of `prog` is at an address below `2³²`. -/
@@ -69,6 +76,13 @@ lemma Translates.halts_at {P : RvProgram} {prog : Program} (htr : Translates P p
   have e : prog.addr r = a := by exact_mod_cast he
   have := htr.holes r hr
   rw [e] at this
+  omega
+
+/-- An execute-only byte is in the ROM. -/
+lemma RvProgram.execOnly_rom (P : RvProgram) {a : ℕ} (h : P.execOnly a) :
+    ROM_ADDR ≤ a ∧ a < ROM_ADDR + ROM_SIZE := by
+  obtain ⟨c, w, hc, h1, h2⟩ := P.execOnly_code a h
+  have := P.code_in_rom c w hc
   omega
 
 /-- The transpilation of `P` holds the BIOS. -/

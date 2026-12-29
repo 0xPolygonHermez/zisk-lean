@@ -22,14 +22,14 @@ namespace Zisk.RiscV
 /-- Whether the byte at `a` is in ZisK's system area. -/
 def InSystemArea (a : ℕ) : Prop := SYS_ADDR ≤ a ∧ a < OUTPUT_ADDR
 
-/-- The machine's state `s` and ZisK's state `z` are related. -/
-structure Related (s : RvState) (z : State) : Prop where
+/-- The machine's state `s`, running `P`, and ZisK's state `z` are related. -/
+structure Related (P : RvProgram) (s : RvState) (z : State) : Prop where
   /-- The same pc. -/
   pc : ((s.regs .PC).toNat : ℤ) = z.pc
   /-- The same general registers. -/
   regs : ∀ i, 1 ≤ i → i < 32 → (s.x i).toNat = z.regs i
-  /-- The same bytes in the regions, but the system area. -/
-  mem : ∀ a, InRegions a → ¬ InSystemArea a → (s.mem a).toNat = z.mem a
+  /-- The same bytes in the regions, but the system area and `P`'s execute-only code. -/
+  mem : ∀ a, InRegions a → ¬ InSystemArea a → ¬ P.execOnly a → (s.mem a).toNat = z.mem a
 
 /-- What the machine keeps along a run of `P`, from its start to the state `s`. -/
 structure RvInv (P : RvProgram) (s : RvState) : Prop where
@@ -51,6 +51,9 @@ def PartlyFreeInput (a width : ℕ) : Prop :=
   (∃ i < width, FREE_INPUT_ADDR ≤ a + i ∧ a + i < FREE_INPUT_ADDR + 8) ∧
     ¬ (a = FREE_INPUT_ADDR ∧ width = 8)
 
+/-- Whether the `width` bytes from `a` touch `P`'s execute-only code. -/
+def TouchesExecOnly (P : RvProgram) (a width : ℕ) : Prop := ∃ i < width, P.execOnly (a + i)
+
 /-- The address and the width of the memory access of the word `w` from the state `s`, if it is a
 load or a store. -/
 def memAccess (s : RvState) (w : ℕ) : Option (ℕ × ℕ) :=
@@ -64,13 +67,14 @@ which the theorem assumes the program does not do:
 
 * Run a word that is not `P`'s code, but return to the BIOS.
 * Run a word of `P` outside what `decode` describes.
-* Access ZisK's system area, or read part of the free input. -/
+* Access ZisK's system area, read part of the free input, or load from the execute-only code. -/
 def Breaks (P : RvProgram) (s : RvState) : Prop :=
   let pc := (s.regs .PC).toNat
   (P.code pc = none ∧ s.regs .PC ≠ RA0) ∨
   (∃ w, P.code pc = some w ∧ decode w = none) ∨
   (∃ w a width, P.code pc = some w ∧ memAccess s w = some (a, width) ∧
-    (TouchesSystemArea a width ∨ PartlyFreeInput a width))
+    (TouchesSystemArea a width ∨ PartlyFreeInput a width ∨
+      ((∃ op, decode w = some (.load op)) ∧ TouchesExecOnly P a width)))
 
 /-! ## ZisK's BIOS and Regions -/
 

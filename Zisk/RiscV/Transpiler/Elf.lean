@@ -7,7 +7,7 @@ What ZisK's transpiler makes of an ELF file: of the file's loaded segments, by t
 (`ElfPayload`, read of the file's bytes in `ElfFile.lean`), it builds the ZisK program the proof is
 about (`transpileElf`). The same payload is
 also a RISC-V program (`ElfPayload.toRv`, in `ElfValid.lean`): its code is the words of the
-executable segments, its memory the bytes of the others.
+executable segments, its memory the bytes of all the segments (`ElfPayload.memByte`).
 
 The program is built in this order:
 
@@ -37,10 +37,10 @@ What it leaves out, or does otherwise:
 * The bytes of a data row are read from the program's memory (`ElfPayload.byte`), not from the
   merged segments. They are the same: the segments do not overlap, and a merge keeps their bytes,
   the non-zero byte winning where a widened block meets another segment.
-* The code is read from the executable segments, which must be readable too (`PF_X | PF_R`): ZisK
-  puts the bytes of those, and only those, in its memory, where a RISC-V machine has them all. ZisK
-  prefers executable segments that are not readable, which have fewer data rows; such a file is not
-  covered (`ElfPayload.WellFormed.readable`).
+* The code is read from the executable segments. ZisK puts the bytes of the readable ones
+  (`PF_X | PF_R`) in its memory, and not those of the others, which it prefers, as they take no data
+  rows; a RISC-V machine has them all. The bytes of the others are the program's execute-only code
+  (`ElfPayload.ExecOnly`), which a run does not load from without breaking (`Breaks`).
 -/
 
 open PilLean
@@ -98,6 +98,17 @@ def byte (a : ℕ) : ℕ :=
   match (E.readOnly ++ E.writable).find? (·.has a) with
   | some s => s.byte (a - s.addr)
   | none => 0
+
+/-- The byte at `a` of the RISC-V program's memory: of the executable segment that holds it, or of
+the program's memory. -/
+def memByte (a : ℕ) : ℕ :=
+  match E.exec.find? (·.has a) with
+  | some s => s.byte (a - s.addr)
+  | none => E.byte a
+
+/-- The byte at `a` is in an executable segment that is not readable: ZisK's memory does not hold
+it. -/
+def ExecOnly (a : ℕ) : Prop := ∃ s ∈ E.exec, s ∉ E.readOnly ∧ s.has a
 
 /-- The words of the code, at their addresses, in the order the transpiler reads them. -/
 def codeWords : List (ℕ × ℕ) := E.exec.flatMap DataSection.words
@@ -200,8 +211,6 @@ structure WellFormed : Prop where
     s.bytes.length % 4 = 0
   /-- No two executable segments overlap. -/
   exec_disjoint : E.exec.Pairwise DataSection.Disjoint
-  /-- The executable segments are readable: ZisK puts their bytes in its memory. -/
-  readable : ∀ s ∈ E.exec, s ∈ E.readOnly
   /-- No data segment is empty. -/
   nonempty : ∀ s ∈ E.readOnly ++ E.writable, 0 < s.bytes.length
   /-- No two data segments overlap. -/

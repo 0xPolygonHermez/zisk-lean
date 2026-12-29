@@ -62,14 +62,11 @@ connect it to real files, this folder rebuilds ZisK's transpiler in Lean, in thr
   program.
 
 It is ZisK's transpiler in its default build, for a program that does not call ZisK's library (no
-zkvmcalls). It differs from it in four ways:
+zkvmcalls). It differs from it in three ways:
 
 - **No ROM optimizer.** After building the ROM, ZisK optimizes it: it simplifies instructions,
   shortcuts chains of jumps, and folds constants and addresses. The Lean transpiler stops before
   that, at the ROM ZisK builds with the optimizer turned off.
-- **Readable code, in whole instructions.** Code that can be run but not read is rejected, where
-  ZisK accepts it with a warning (see [11](#11-execute-only-code-is-not-readable)). Code must also
-  be a whole number of 4-byte instructions; ZisK now checks this too.
 - **A program that fits.** A program too large for the ROM is rejected, where ZisK leaves it to the
   prover to fail.
 - **Words left out.** CSR instructions and illegal words get no ZisK instruction, where ZisK
@@ -108,7 +105,7 @@ has to state. Each one is handled in one of four ways:
 | [8](#8-zisks-calls-hijack-csr-numbers) | ZisK's calls hijack CSR numbers | Out of scope | `Breaks` | **Yes**: a custom extension, or `ecall` |
 | [9](#9-the-free-input) | The free input | Machine | `interpret`, `Breaks` | Not needed: an input device |
 | [10](#10-code-runs-only-from-what-was-transpiled) | Code runs only from what was transpiled | Precondition | `Breaks` | Partly |
-| [11](#11-execute-only-code-is-not-readable) | Execute-only code is not readable | Precondition | `Translates`, `WellFormed.readable` | **Yes**: copy code into the ROM data |
+| [11](#11-execute-only-code-is-not-readable) | Execute-only code is not readable | Precondition | `RvProgram.execOnly`, `Breaks` | Not needed: compiled code loads nothing from itself |
 
 ### 1. Extensions ZisK does not implement
 
@@ -276,16 +273,16 @@ has to state. Each one is handled in one of four ways:
 
 - **RISC-V**: a load from the code reads its bytes, if the region is readable (the ROM is).
 - **ZisK**: the transpiler copies a code segment's bytes into the ROM's data only when the segment
-  is readable; an execute-only one reads as nothing.
-- **Handled by**: a precondition: the program's code segments are readable.
-- **In the Lean**: not in `Breaks`: `Translates` asks that ZisK's ROM data hold every byte of the
-  program, its code included, which a program with an execute-only segment does not meet. For an
-  ELF file, `ElfPayload.WellFormed.readable` asks that its executable segments be readable too,
-  and `elf2rom` rejects a file whose executable segments are not.
-  ZisK prefers them execute-only, which saves the data rows of the code (it warns about the others),
-  so its usual programs are not covered yet.
-- **Could ZisK change it?** **Yes**: copy every code segment's bytes into the ROM's data, at the
-  cost of those rows; or the theorem could assume a program reads none of its code, which `Breaks`
-  would have to say.
+  is readable; an execute-only one reads as nothing. ZisK prefers them execute-only, which saves
+  the data rows of the code (it warns about the others).
+- **Handled by**: a precondition: the program loads nothing from its execute-only code. Compiled
+  code does not: what a program reads, its constants and jump tables, is in its read-only data.
+- **In the Lean**: `RvProgram.execOnly` is the bytes of the execute-only code. `Translates` asks
+  that ZisK's ROM data hold every other byte of the program; `Related` does not compare those bytes,
+  and `Breaks` assumes away a load that touches one (`TouchesExecOnly`). For an ELF file, they are
+  the bytes of its executable segments that are not readable (`ElfPayload.ExecOnly`), so ZisK's
+  usual programs, whose code is execute-only, are covered.
+- **Could ZisK change it?** Not needed: it could copy every code segment's bytes into the ROM's
+  data, at the cost of those rows, for programs that read their own code.
 - **Status**: verified (`transpilers/riscv/src/elf_extraction.rs`: a segment `PF_X | PF_R` goes into
   `exec` and `ro`, one `PF_X` alone into `exec` only).

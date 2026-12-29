@@ -17,8 +17,6 @@ builds of it, which fits in the ROM (`elf2rom_ok`).
 
 Not as ZisK does it:
 
-* An executable segment must be readable too (`PF_X | PF_R`), which ZisK does not ask
-  (`ElfPayload.WellFormed.readable`).
 * The program must fit in the ROM (`ElfPayload.Fits`), which ZisK leaves to the prover.
 * Offsets and sizes are natural numbers: one that would overflow 64 bits is rejected by the bound of
   the file it then exceeds, for a file of fewer than `2⁶⁴` bytes.
@@ -205,8 +203,7 @@ def errorBefore : Option String :=
   else if ¬ph.inRom ∧ ¬ph.inRam then some "PT_LOAD segment is outside ZisK addressable space"
   else none
 
-/-- Why a loaded segment is rejected after it is checked against the segments before it.
-The check that an executable segment is readable is the proof's, not ZisK's. -/
+/-- Why a loaded segment is rejected after it is checked against the segments before it. -/
 def errorAfter (f : List (Fin 256)) : Option String :=
   if ph.memsz < ph.filesz then some "PT_LOAD segment has p_filesz greater than p_memsz"
   else if f.length < ph.offset + ph.filesz then some "PT_LOAD segment data out of the file"
@@ -215,8 +212,6 @@ def errorAfter (f : List (Fin 256)) : Option String :=
     else if ph.memsz ≠ ph.filesz then some "Executable PT_LOAD segment has a zero-fill tail"
     else if ph.filesz % INSTRUCTION_ALIGN ≠ 0 then
       some "Executable PT_LOAD segment does not hold whole instructions"
-    else if ¬ph.isRead then
-      some "Executable PT_LOAD segment is not readable (PF_X without PF_R)"
     else if ROM_SIZE < ph.memsz then some "Read-only PT_LOAD segment larger than ROM_SIZE"
     else none
   else if ph.isWrite then
@@ -327,18 +322,17 @@ lemma errorBefore_eq_none (h : ph.errorBefore = none) (hx : ph.isExec) :
   simpa [hx] using h3
 
 /-- What the checks of a segment after the overlaps give: it is in the file; an executable one is
-in the ROM, of whole instructions, without a zero-filled tail, and readable; a writable one is in
-the RAM. -/
+in the ROM, of whole instructions, without a zero-filled tail; a writable one is in the RAM. -/
 lemma errorAfter_eq_none (h : ph.errorAfter f = none) :
     ph.filesz ≤ ph.memsz ∧ ph.offset + ph.filesz ≤ f.length ∧
-    (ph.isExec → ph.inRom ∧ ph.memsz = ph.filesz ∧ ph.filesz % INSTRUCTION_ALIGN = 0 ∧ ph.isRead) ∧
+    (ph.isExec → ph.inRom ∧ ph.memsz = ph.filesz ∧ ph.filesz % INSTRUCTION_ALIGN = 0) ∧
     (ph.isExec = false → ph.isWrite → ph.inRam) := by
   unfold errorAfter at h
-  split_ifs at h with h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 <;>
+  split_ifs at h with h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 <;>
     first
     | exact ⟨by omega, by omega,
-        fun _ => ⟨by simpa using h4, by omega, by omega, by simpa using h7⟩, fun hx => by simp_all⟩
-    | exact ⟨by omega, by omega, fun hx => by simp_all, fun _ _ => by simpa using h10⟩
+        fun _ => ⟨by simpa using h4, by omega, by omega⟩, fun hx => by simp_all⟩
+    | exact ⟨by omega, by omega, fun hx => by simp_all, fun _ _ => by simpa using h9⟩
     | exact ⟨by omega, by omega, fun hx => by simp_all, fun _ hw => by simp_all⟩
 
 /-- A segment in the file has its size in memory. -/
@@ -479,7 +473,7 @@ lemma ofSegments_wellFormed {f : List (Fin 256)} {entry : ℕ} {phs : List Progr
     rfl
   -- an executable segment
   have hex : ∀ s ∈ (ElfPayload.ofSegments f entry phs).exec, ∃ ph ∈ phs.filter (·.loads),
-      ph.isExec ∧ ph.isRead ∧ s = ph.toSection f ∧ ROM_ADDR ≤ s.addr ∧
+      ph.isExec ∧ s = ph.toSection f ∧ ROM_ADDR ≤ s.addr ∧
         s.limit ≤ ROM_ADDR + ROM_SIZE ∧ s.addr % 4 = 0 ∧ s.bytes.length % 4 = 0 := by
     intro s hs
     simp only [ElfPayload.ofSegments, List.mem_map, List.mem_filter] at hs
@@ -487,16 +481,16 @@ lemma ofSegments_wellFormed {f : List (Fin 256)} {entry : ℕ} {phs : List Progr
     have hm : ph ∈ phs.filter (·.loads) := List.mem_filter.2 ⟨hph, hl⟩
     have hb := ProgramHeader.errorBefore_eq_none (hld ph hm).1 hx
     obtain ⟨-, -, hxa, -⟩ := ProgramHeader.errorAfter_eq_none (hld ph hm).2
-    obtain ⟨hrom, hms, hfs, hr⟩ := hxa hx
+    obtain ⟨hrom, hms, hfs⟩ := hxa hx
     have hlm := hlim ph hm
     have hln := hlen ph hm
     simp only [ProgramHeader.inRom, decide_eq_true_eq] at hrom
     unfold INSTRUCTION_ALIGN at hb hfs
-    refine ⟨ph, hm, hx, hr, rfl, hrom.1, by rw [hlm]; exact hrom.2, hb, by rw [hln]; omega⟩
-  refine ⟨⟨fun s hs => ?_, ?_, fun s hs => ?_, fun s hs => ?_, ?_, hal,
+    refine ⟨ph, hm, hx, rfl, hrom.1, by rw [hlm]; exact hrom.2, hb, by rw [hln]; omega⟩
+  refine ⟨⟨fun s hs => ?_, ?_, fun s hs => ?_, ?_, hal,
     fun s hs => ?_, ?_⟩, hfit⟩
   -- `exec`
-  · obtain ⟨-, -, -, -, -, h1, h2, h3, h4⟩ := hex s hs
+  · obtain ⟨-, -, -, -, h1, h2, h3, h4⟩ := hex s hs
     exact ⟨h1, h2, h3, h4⟩
   -- `exec_disjoint`
   · simp only [ElfPayload.ofSegments, List.pairwise_map]
@@ -504,10 +498,6 @@ lemma ofSegments_wellFormed {f : List (Fin 256)} {entry : ℕ} {phs : List Progr
     unfold DataSection.Disjoint
     rw [hlim a (List.mem_of_mem_filter ha), hlim b (List.mem_of_mem_filter hb)]
     exact hab
-  -- `readable`
-  · obtain ⟨ph, hm, hx, hr, rfl, -⟩ := hex s hs
-    simp only [ElfPayload.ofSegments, List.mem_map, List.mem_filter]
-    exact ⟨ph, ⟨List.mem_filter.1 hm, by simp [hx, hr]⟩, rfl⟩
   -- `nonempty`
   · simp only [ElfPayload.ofSegments, List.mem_append, List.mem_map, List.mem_filter] at hs
     obtain ⟨ph, ⟨hm, -⟩, rfl⟩ | ⟨ph, ⟨hm, -⟩, rfl⟩ := hs <;>
@@ -548,7 +538,7 @@ lemma ofSegments_wellFormed {f : List (Fin 256)} {entry : ℕ} {phs : List Progr
       rw [hlim ph hm]
       exact ⟨this.1, by omega⟩
   -- `entry`: the word at the entry
-  · obtain ⟨-, -, -, -, -, -, -, h3, h4⟩ := hex s0 hs0
+  · obtain ⟨-, -, -, -, -, -, h3, h4⟩ := hex s0 hs0
     have hentry : (ElfPayload.ofSegments f entry phs).entry = entry := rfl
     rw [hentry] at he4 hs0e
     unfold INSTRUCTION_ALIGN at he4
