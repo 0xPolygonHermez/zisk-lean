@@ -268,7 +268,8 @@ computes is the value RISC-V computes for the instruction it translates (`opResu
 **3. One step.** [`Simulation/Basic.lean`](../Zisk/RiscV/Simulation/Basic.lean) and
 [`Simulation/Imm.lean`](../Zisk/RiscV/Simulation/Imm.lean): a step of RISC-V and the one or two
 steps of its transpilation keep the states related (`Related`), one theorem per kind of
-instruction. `step_related_reg` is the template; the jumps and the memory accesses are the
+instruction; a system call other than the exit takes three, through ZisK's BIOS
+(`ecall_return_related`, in [`Correct.lean`](../Zisk/RiscV/Correct.lean)). `step_related_reg` is the template; the jumps and the memory accesses are the
 delicate ones (`step_related_jalr`, `step_related_load`, `step_related_store`). The start is
 `start_related`.
 

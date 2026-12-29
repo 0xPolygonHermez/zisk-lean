@@ -8,9 +8,11 @@ A word is a natural number below `2³²`; its fields are its bit ranges (`bits`)
 integers, as the decoder sign-extends them.
 
 So far: RV64I but the CSR instructions, with `fence` and `fence.i` (Zifencei), M, and the bit
-manipulation of ZisK's default build: Zba, Zbb, Zbs and Zbkb. A word of another instruction decodes
-to `none` here, though the transpiler may translate it (A, the CSRs; outside ZisK's default build,
-Zbc, Zbkc, Zbkx, Zicond, the floats and the compressed instructions).
+manipulation of ZisK's default build: Zba, Zbb, Zbs and Zbkb. An atomic (A) decodes to `.reserved`:
+ZisK's default build does not translate them, and makes each a halt with an error. A word of
+another instruction decodes to `none` here, though the transpiler may translate it (the CSRs;
+outside ZisK's default build, Zbc, Zbkc, Zbkx, Zicond, the floats and the compressed
+instructions).
 -/
 
 namespace Zisk.RiscV
@@ -176,7 +178,8 @@ inductive Inst
   | r (op : ROp) | i (op : IOp) | shift (op : ShOp) | branch (op : BOp)
   | load (op : LOp) | store (op : SOp) | unary (op : UOp)
   | lui | auipc | jal | jalr | fence | ecall | ebreak
-  /-- A word ZisK reserves: no instruction, which the transpiler makes a halt. -/
+  /-- A word ZisK reserves, or an atomic, which ZisK's default build does not translate: no
+  instruction, which the transpiler makes a halt. -/
   | reserved
   deriving DecidableEq, Repr
 
@@ -263,10 +266,9 @@ def decode (w : ℕ) : Option Inst :=
   | 35 => match funct3 w with
     | 0 => some (.store .sb) | 1 => some (.store .sh) | 2 => some (.store .sw)
     | 3 => some (.store .sd) | _ => some .reserved
-  -- AMO: A's instructions are not described here (`lr` has `rs2 = 0`); the other words are reserved
-  | 47 => if (funct3 w = 2 ∨ funct3 w = 3) ∧
-      (bits w 27 5 ∈ [0, 1, 3, 4, 8, 12, 16, 20, 24, 28] ∨ (bits w 27 5 = 2 ∧ rs2 w = 0))
-    then none else some .reserved
+  -- AMO: without its `atomic` feature, ZisK's transpiler makes A's instructions halts, as it does
+  -- the reserved words
+  | 47 => some .reserved
   -- OP: Zbc's, Zbkx's and Zicond's operations are not described here
   | 51 => match decodeOp (funct3 w) (funct7 w) with
     | some op => some (.r op)

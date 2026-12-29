@@ -30,9 +30,10 @@ lemma translate_shape (w pc ia : ℕ) (inst : Inst) :
   | _ => simp [translate]
 
 /-- An instruction of a translation that stores its return address stores the address of the next
-word. -/
+word, or, for `ecall`, of its own. -/
 lemma translate_storePc (w pc ia : ℕ) (inst : Inst) :
-    ∀ e ∈ translate w pc ia inst, e.2.storePc = true → (e.1 : ℤ) + e.2.jmp2 = pc + 4 := by
+    ∀ e ∈ translate w pc ia inst, e.2.storePc = true →
+      (e.1 : ℤ) + e.2.jmp2 = pc + 4 ∨ (e.1 : ℤ) + e.2.jmp2 = pc := by
   cases inst with
   | r op =>
     cases op <;> simp [translate, twoSteps, registerOp, zextRs1, addScratch, shAddScratch, instr]
@@ -135,10 +136,10 @@ lemma transpileCode_valid : ∀ (ws : List (ℕ × ℕ)) (ia : ℕ), (∀ x ∈ 
       · exact translate_valid w (hws _ List.mem_cons_self) (by omega) _ e he
       · exact transpileCode_valid ws _ hws' (by omega) e he
 
-/-- An instruction of the code that stores its return address stores the address of the word after
-one of the code. -/
+/-- An instruction of the code that stores its return address stores the address of a word of the
+code, or of the word after one. -/
 lemma transpileCode_storePc : ∀ (ws : List (ℕ × ℕ)) (ia : ℕ), ∀ e ∈ transpileCode ws ia,
-    e.2.storePc = true → ∃ x ∈ ws, (e.1 : ℤ) + e.2.jmp2 = x.1 + 4
+    e.2.storePc = true → ∃ x ∈ ws, (e.1 : ℤ) + e.2.jmp2 = x.1 + 4 ∨ (e.1 : ℤ) + e.2.jmp2 = x.1
   | [], _ => by simp [transpileCode]
   | (a, w) :: ws, ia => by
     unfold transpileCode
@@ -488,11 +489,39 @@ lemma mem_of_code {a w : ℕ} (h : E.code a = some w) : (a, w) ∈ E.codeWords :
   rw [← this]
   exact List.mem_of_find?_eq_some hx
 
-/-- The code is in the memory: an executable segment is readable. -/
+/-- A word of the code is the code's word at its address. -/
+lemma code_of_mem {x : ℕ × ℕ} (hx : x ∈ E.codeWords) : ∃ w, E.code x.1 = some w := by
+  unfold code
+  have hsome : (E.codeWords.find? (·.1 = x.1)).isSome := List.find?_isSome.2 ⟨x, hx, by simp⟩
+  obtain ⟨y, hy⟩ := Option.isSome_iff_exists.1 hsome
+  exact ⟨y.2, by rw [hy]; rfl⟩
+
+/-- The byte of the RISC-V program's memory at an address of an executable segment is that
+segment's. -/
+lemma memByte_eq (hE : E.WellFormed) {s : DataSection} (hs : s ∈ E.exec) {a : ℕ}
+    (ha : s.has a) : E.memByte a = s.byte (a - s.addr) := by
+  unfold memByte
+  split
+  next t ht =>
+    by_cases hts : t = s
+    · rw [hts]
+    have hd := hE.exec_disjoint.forall (List.mem_of_find?_eq_some ht) hs hts
+    have h1 : t.addr ≤ a ∧ a < t.addr + t.bytes.length := by
+      simpa [DataSection.has] using List.find?_some ht
+    have h2 : s.addr ≤ a ∧ a < s.addr + s.bytes.length := by
+      simpa [DataSection.has] using ha
+    unfold DataSection.Disjoint DataSection.limit at hd
+    omega
+  next hn => exact absurd ha (by simpa using List.find?_eq_none.1 hn s hs)
+
+/-- A byte of the RISC-V program's memory is below 256. -/
+lemma memByte_lt (a : ℕ) : E.memByte a < 256 := by
+  unfold memByte; split <;> [exact DataSection.byte_lt _ _; exact byte_lt _]
+
+/-- The code is in the RISC-V program's memory. -/
 lemma code_in_data (hE : E.WellFormed) {a w : ℕ} (h : E.code a = some w) :
-    loadN E.byte a 4 = w := by
+    loadN E.memByte a 4 = w := by
   obtain ⟨s, hs, k, hk, rfl, rfl⟩ := mem_codeWords.1 (mem_of_code h)
-  have hs' : s ∈ E.readOnly ++ E.writable := List.mem_append_left _ (hE.readable s hs)
   unfold loadN
   refine Finset.sum_congr rfl fun i hi => ?_
   rw [Finset.mem_range] at hi
@@ -500,7 +529,30 @@ lemma code_in_data (hE : E.WellFormed) {a w : ℕ} (h : E.code a = some w) :
   have hmem : s.has (s.addr + 4 * k + i) := by
     simp only [DataSection.has, decide_eq_true_eq]
     omega
-  rw [byte_eq hE hs' hmem, show s.addr + 4 * k + i - s.addr = 4 * k + i by omega]
+  rw [memByte_eq hE hs hmem, show s.addr + 4 * k + i - s.addr = 4 * k + i by omega]
+
+/-- An execute-only byte is a byte of a word of the code. -/
+lemma execOnly_code (hE : E.WellFormed) {a : ℕ} (h : E.ExecOnly a) :
+    ∃ c w, E.code c = some w ∧ c ≤ a ∧ a < c + 4 := by
+  obtain ⟨s, hs, -, ha⟩ := h
+  simp only [DataSection.has, decide_eq_true_eq] at ha
+  obtain ⟨-, -, -, hlen⟩ := hE.exec s hs
+  have hk : (a - s.addr) / 4 < s.bytes.length / 4 := by omega
+  obtain ⟨w, hw⟩ := code_of_mem (mem_codeWords.2 ⟨s, hs, _, hk, rfl, rfl⟩)
+  exact ⟨_, w, hw, by omega, by omega⟩
+
+/-- The bytes ZisK's memory holds are the RISC-V program's: all but the execute-only ones. -/
+lemma byte_eq_memByte (hE : E.WellFormed) {a : ℕ} (ha : ¬ E.ExecOnly a) :
+    E.byte a = E.memByte a := by
+  unfold memByte
+  split
+  next s hs =>
+    have hh : s.has a := by simpa using List.find?_some hs
+    have hro : s ∈ E.readOnly := by
+      by_contra h
+      exact ha ⟨s, List.mem_of_find?_eq_some hs, h, hh⟩
+    exact byte_eq hE (List.mem_append_left _ hro) hh
+  next => rfl
 
 /-- The code is in the ROM, at 4-aligned addresses. -/
 lemma code_in_rom (hE : E.WellFormed) {a w : ℕ} (h : E.code a = some w) :
@@ -510,11 +562,15 @@ lemma code_in_rom (hE : E.WellFormed) {a w : ℕ} (h : E.code a = some w) :
 end ElfPayload
 
 /-- **The RISC-V program of an ELF file.** Its code is the words of the executable segments, its
-memory the bytes of the data segments, and it starts at the file's entry. -/
+memory the bytes of all its segments, of which those of the executable segments that are not
+readable are execute-only, and it starts at the file's entry. -/
 def ElfPayload.toRv (E : ElfPayload) (hE : E.WellFormed) : RvProgram where
   code := E.code
   entry := E.entry
-  data := E.byte
+  data := E.memByte
+  data_lt := ElfPayload.memByte_lt
+  execOnly := E.ExecOnly
+  execOnly_code _ h := ElfPayload.execOnly_code hE h
   code_in_data _ _ h := ElfPayload.code_in_data hE h
   code_in_rom _ _ h := ElfPayload.code_in_rom hE h
   entry_code := hE.entry
@@ -962,7 +1018,7 @@ theorem transpileElf_translates (hE : E.WellFormed) (hfit : E.Fits) :
     obtain ⟨ia, h⟩ := translate_sub_transpileCode _ FIRST_INTERNAL_ADDR (mem_of_code hc) hd
     exact ⟨ia, fun e he =>
       atNat_instrs hE (instrs_perm.mem_iff.2 (List.mem_append_right _ (h e he)))⟩
-  data := dataByte_transpileElf hE
+  data a ha := (dataByte_transpileElf hE a).trans (byte_eq_memByte hE ha)
   bios e he := atNat_instrs hE (instrs_perm.mem_iff.2 (List.mem_append_left _ he))
   addrs r hr := by
     simpa [transpileElf, Program.ofList] using (instrs_addr hE hfit _ (getD_mem_instrs hr)).1

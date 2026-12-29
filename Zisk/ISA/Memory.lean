@@ -68,6 +68,10 @@ def CSR_ADDR : ℕ := SYS_ADDR + 0x8000
 /-- The slot of `mtvec`, CSR `0x305`. -/
 def MTVEC_ADDR : ℕ := CSR_ADDR + 0x305 * 8
 
+/-- The slot of `mepc`, CSR `0x341`: where `ecall` keeps the address after it, which the BIOS's
+handler returns to. -/
+def MEPC_ADDR : ℕ := CSR_ADDR + 0x341 * 8
+
 /-- The slot of `marchid`, CSR `0xF12`. -/
 def ARCH_ID_CSR_ADDR : ℕ := CSR_ADDR + 0xF12 * 8
 
@@ -176,5 +180,11 @@ lemma load8_storeN_byte {mem : ℕ → ℕ} (h : ∀ x, mem x < 256) (a : ℕ) {
 
 /-- The memory a load sees. -/
 def withFree (mem : ℕ → ℕ) (v : ℕ) : ℕ → ℕ := store8 mem FREE_INPUT_ADDR v
+
+/-- A load of the word at `MEPC_ADDR` sees memory: the free input's word is elsewhere. -/
+lemma load8_withFree_mepc (mem : ℕ → ℕ) (v : ℕ) :
+    load8 (withFree mem v) MEPC_ADDR = load8 mem MEPC_ADDR :=
+  load8_store8_of_disjoint mem v (.inl (by
+    unfold FREE_INPUT_ADDR INPUT_ADDR MEPC_ADDR CSR_ADDR SYS_ADDR RAM_ADDR STACK_SIZE; norm_num))
 
 end Zisk

@@ -123,7 +123,8 @@ def jalr (pc ia : ℕ) : List (ℕ × Instr) :=
 
 /-- `ecall`. -/
 def ecall : Instr :=
-  instr OP_COPYB (.imm 0) (.imm ECALL_HANDLER_ADDR) (regDst 1) 0 4 (setPc := true) (storePc := true)
+  instr OP_COPYB (.imm 0) (.imm ECALL_HANDLER_ADDR) (.mem MEPC_ADDR) 0 0 (setPc := true)
+    (storePc := true)
 
 end Translations
 
@@ -386,7 +387,8 @@ lemma jalr_valid {pc ia : ℕ} (hpc : pc + 4 < 2 ^ 32) (hia : ia < 2 ^ 32) :
 /-- `ecall` is valid. -/
 lemma ecall_valid : ecall.Valid :=
   instr_valid (.inl (by decide)) (SrcA.valid_imm (by decide)) (SrcB.valid_imm (by decide))
-    (regDst_valid (by decide)) (by simp) (by jmp_bound) (by jmp_bound)
+    (by unfold Dst.Valid MEPC_ADDR CSR_ADDR SYS_ADDR RAM_ADDR STACK_SIZE; norm_num) (by simp)
+    (by jmp_bound) (by jmp_bound)
 
 end Validity
 

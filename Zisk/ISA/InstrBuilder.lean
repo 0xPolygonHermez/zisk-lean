@@ -75,7 +75,7 @@ def instr (op : ℕ) (a : SrcA) (b : SrcB) (dst : Dst) (jmp1 jmp2 : ℤ) (setPc 
   aSrcReg := match a with | .reg _ => true | _ => false
   bSrcReg := match b with | .reg _ => true | _ => false
   storeReg := match dst with | .reg _ => true | _ => false
-  storePc := storePc && match dst with | .reg _ => true | _ => false
+  storePc := storePc && match dst with | .none => false | _ => true
   m32 := decide (op ∈ m32Ops)
 
 /-! ## Validity -/

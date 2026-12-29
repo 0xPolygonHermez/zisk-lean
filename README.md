@@ -88,7 +88,7 @@ python3 docs/site/serve.py     # Then open http://localhost:8000
 **RISC-V execution: core correspondence proved, integration gaps remain.**
 
 - **Proved:** `riscv_run`, from the bytes of an ELF file to its execution on sail-riscv's model. `Zisk/RiscV/` covers RV64IM, including `fence`, `ecall` and `ebreak`, as well as the bit-manipulation extensions enabled in ZisK's default build (Zba, Zbb, Zbs and Zbkb). Its decoder agrees with ZisK's transpiler instruction by instruction, and `elf2rom` reads and validates ELF files consistently with ZisK.
-- **Remaining:** ZisK's ROM optimizer, which runs after the ROM currently covered by the proof; programs that call ZisK's library (zkvmcalls, including precompiles and free-input calls); load-reserved/store-conditional reservations; and execute-only code segments. ZisK prefers execute-only code, whereas the current proof requires code to be readable.
+- **Remaining:** ZisK's ROM optimizer, which runs after the ROM currently covered by the proof; programs that call ZisK's library (zkvmcalls, including precompiles and free-input calls); and load-reserved/store-conditional reservations. A program that loads from its own execute-only code is outside the theorem.
 
   [`Zisk/RiscV/README.md`](Zisk/RiscV/README.md) documents every known difference between ZisK and RISC-V, together with how the theorem handles each one.
 
@@ -110,7 +110,7 @@ Bus balance is currently assumed, rather than established through LogUp. The res
 | [LeanRV64D](https://github.com/0xPolygonHermez/sail-riscv-zisk-lean) | `0xPolygonHermez/sail-riscv-zisk-lean:4a596b5` | [sail-riscv](https://github.com/riscv/sail-riscv), the official RISC-V model, generated to Lean on ZisK's profile |
 | [RISCV](https://github.com/0xPolygonHermez/riscv-lean/tree/zisk-lean-4.36) | `0xPolygonHermez/riscv-lean:9d2c9fc` | [riscv-lean](https://github.com/opencompl/riscv-lean), the hand-polished RISC-V model, proven equivalent to the official one |
 | [Sail](https://github.com/rems-project/lean-sail) | `rems-project/lean-sail:v10` | [Sail](https://github.com/rems-project/sail)'s Lean library, which the generated model imports |
-| [ZisK](https://github.com/0xPolygonHermez/zisk/releases/tag/v1.5.0) | `0xPolygonHermez/zisk:v1.5.0` | Not a Lake dependency: the ZisK the model follows |
+| [ZisK](https://github.com/0xPolygonHermez/zisk/tree/pre-develop-1.6.0-alpha) | `0xPolygonHermez/zisk:ecd44c5` (pre-develop-1.6.0-alpha) | Not a Lake dependency: the ZisK the model follows |
 
 ## Acknowledgements
 
